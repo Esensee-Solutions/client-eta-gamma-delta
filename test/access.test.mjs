@@ -43,9 +43,11 @@ const isabelBeta = byEmail('isabel.colon12@example.com'); // Beta, shows her pho
 const patriciaAlpha = byEmail('patricia.martinez7@example.com'); // Alpha, hides her phone
 const paulaBeta = byEmail('paula.maldonado20@example.com'); // Beta, graduates in a test
 
-test('the demo data is there', () => {
-  assert.equal(general_.length, 71);
+test('the demo data is there', async () => {
+  assert.equal(general_.length, 107);
   for (const m of [camila, carmenBeta, isabelBeta, patriciaAlpha, paulaBeta]) assert.ok(m);
+  assert.equal((await rows(general.from('service_history').select('id'))).length, 28);
+  assert.equal((await rows(general.from('awards').select('id'))).length, 12);
 });
 
 test('someone not signed in sees nothing', async () => {
@@ -56,7 +58,7 @@ test('someone not signed in sees nothing', async () => {
 
 test('a sister sees everyone, minus what others hid', async () => {
   const dir = await rows(hermana.rpc('directory'));
-  assert.equal(dir.length, 71);
+  assert.equal(dir.length, 107);
   assert.equal(dir.find((m) => m.id === carmenBeta.id).phone, null, 'a hidden phone stays hidden');
   assert.equal(dir.find((m) => m.id === isabelBeta.id).phone, isabelBeta.phone, 'a shown phone shows');
   assert.equal(dir.find((m) => m.id === camila.id).is_me, true);
@@ -76,6 +78,7 @@ test('a sister edits her own profile, not the board-only fields', async () => {
   await fails(hermana.from('members').update({ position: 'Presidenta' }).eq('id', camila.id), 'naming herself Presidenta');
   await fails(hermana.from('members').update({ group_id: 'alpha' }).eq('id', camila.id), 'moving herself');
   await fails(hermana.from('members').update({ status: 'alumna' }).eq('id', camila.id), 'changing her status');
+  await fails(hermana.from('members').update({ pledge_chapter: 'alpha' }).eq('id', camila.id), 'rewriting where she pledged');
 });
 
 test("a sister can't touch anyone else", async () => {
@@ -159,6 +162,40 @@ test('photos: she and her board can change hers; nobody else can; only sisters c
   assert.ok((await hermana.storage.from('fotos').remove([`${isabelBeta.id}.jpg`])).data?.length === 0, "a sister can't delete another's photo");
   await gone(camila.id);
   await gone(isabelBeta.id);
+});
+
+test('every sister sees the Archivo Histórico; only the board of an entry\'s group (or the Directiva General) keeps it', async () => {
+  const history = await rows(hermana.from('service_history').select('member_id, group_id, kind, label').limit(1));
+  assert.ok(history.length > 0, 'a sister sees service history');
+  const honors = await rows(hermana.from('awards').select('member_id, group_id, year').limit(1));
+  assert.ok(honors.length > 0, 'a sister sees awards');
+
+  assert.deepEqual(await rows(anon.from('service_history').select('id')), [], 'service history without signing in');
+  await fails(hermana.from('service_history').insert({ member_id: isabelBeta.id, group_id: 'beta', kind: 'committee', label: 'Comité de Prueba', started: 2024 }), 'a sister adding to the Archivo Histórico');
+
+  const [added] = await rows(directiva.from('service_history').insert({ member_id: isabelBeta.id, group_id: 'beta', kind: 'committee', label: 'Comité de Prueba', started: 2024, ended: 2025 }).select('id'));
+  assert.ok(added);
+  await rows(directiva.from('service_history').delete().eq('id', added.id).select('id'));
+  await fails(directiva.from('service_history').insert({ member_id: patriciaAlpha.id, group_id: 'alpha', kind: 'committee', label: 'Comité de Prueba', started: 2024 }), "Beta's board adding to Alpha's history");
+
+  const [award] = await rows(general.from('awards').insert({ member_id: isabelBeta.id, group_id: 'beta', year: 2024 }).select('id'));
+  assert.ok(award);
+  await rows(general.from('awards').delete().eq('id', award.id).select('id'));
+  await fails(directiva.from('awards').insert({ member_id: patriciaAlpha.id, group_id: 'alpha', year: 2024 }), "Beta's board naming Alpha's Sorora del Año");
+});
+
+test("a chapter's own board keeps its history and founding year; nobody else can", async () => {
+  const betaBefore = byId(await rows(general.from('groups').select('id, history').eq('id', 'beta')), 'beta').history;
+
+  const blocked = await rows(directiva.from('groups').update({ history: 'cambiado' }).eq('id', 'alpha').select('id'));
+  assert.deepEqual(blocked, [], "Beta's board editing Alpha's history should be refused");
+
+  await rows(directiva.from('groups').update({ history: 'Historia de prueba' }).eq('id', 'beta').select('id'));
+  assert.equal(byId(await rows(general.from('groups').select('id, history').eq('id', 'beta')), 'beta').history, 'Historia de prueba');
+  await rows(general.from('groups').update({ history: betaBefore }).eq('id', 'beta').select('id'));
+
+  const sisterBlocked = await rows(hermana.from('groups').update({ history: 'x' }).eq('id', 'beta').select('id'));
+  assert.deepEqual(sisterBlocked, [], "a sister editing her chapter's history should be refused");
 });
 
 test('only her board or the Directiva General may send a sister her invitation', async () => {

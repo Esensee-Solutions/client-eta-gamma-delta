@@ -1,5 +1,5 @@
 /* /directorio/hermana/?id=…: one page that fills itself in with whichever sister was chosen. */
-import { app, avatar, base, db, groupName, groups, h, header, photoUrls, run, say, showDate, showPhone, signedIn } from './app';
+import { app, avatar, base, db, groupName, groups, h, header, photoUrls, run, say, showDate, showPhone, signedIn, yearRange } from './app';
 
 run(async () => {
   const me = await signedIn();
@@ -11,6 +11,31 @@ run(async () => {
   const back = h('a', { class: 'back', href: `${base}directorio/` }, say('dir.profile.back'));
   if (!s) return app().replaceChildren(back, h('p', { class: 'notice' }, say('dir.profile.notfound')));
 
+  const [{ data: service, error: serviceErr }, { data: honors, error: honorsErr }] = await Promise.all([
+    db.from('service_history').select('group_id, kind, label, started, ended').eq('member_id', id).order('started'),
+    db.from('awards').select('group_id, year').eq('member_id', id).order('year'),
+  ]);
+  if (serviceErr) throw serviceErr;
+  if (honorsErr) throw honorsErr;
+  const where = (groupId: string | null) => (groupId ? groupName(all, groupId) : say('dir.generalboard'));
+  const serviceList = (kind: string) => {
+    const rows = (service ?? []).filter((r) => r.kind === kind);
+    return rows.length
+      ? h('ol', { class: 'timeline' }, ...rows.map((r) => h('li', {}, h('span', { class: 'year' }, yearRange(r.started, r.ended)), h('span', {}, `${r.label}, ${where(r.group_id)}`))))
+      : null;
+  };
+  const positions = serviceList('position');
+  const committees = serviceList('committee');
+  const honorList = (honors ?? []).length
+    ? h('ol', { class: 'timeline' }, ...(honors ?? []).map((r) => h('li', {}, h('span', { class: 'year' }, String(r.year)), h('span', {}, `${say('dir.capitulo.awards')}, ${where(r.group_id)}`))))
+    : null;
+  const trajectory = (positions || committees || honorList) && h('div', { class: 'stack' },
+    h('h2', {}, say('dir.profile.trajectory')),
+    positions && h('div', {}, h('h3', {}, say('dir.profile.positions')), positions),
+    committees && h('div', {}, h('h3', {}, say('dir.profile.committees')), committees),
+    honorList && h('div', {}, h('h3', {}, say('dir.profile.awards')), honorList),
+  );
+
   const photo = (await photoUrls([s])).get(s.id);
   document.title = `${s.first_name} ${s.last_name} | Eta Gamma Delta`;
   const digits = s.phone ? s.phone.replace(/\D/g, '').slice(-10) : '';
@@ -18,6 +43,7 @@ run(async () => {
     value ? h('div', { class: 'fact' }, h('dt', {}, say(key)), h('dd', {}, value)) : null;
   const facts = [
     row('dir.f.pledge_class', s.pledge_class),
+    row('dir.f.pledge_chapter', s.pledge_chapter && h('a', { href: `${base}directorio/capitulo/?id=${s.pledge_chapter}` }, groupName(all, s.pledge_chapter))),
     row('dir.f.major', s.major),
     row('dir.f.grad_year', s.grad_year && String(s.grad_year)),
     row('dir.f.employer', s.employer),
@@ -54,6 +80,7 @@ run(async () => {
       h('dl', { class: 'facts' }, ...facts),
       someHidden && h('p', { class: 'muted small' }, say('dir.profile.hidden')),
       s.can_edit && h('a', { class: 'button ghost', href: `${base}directorio/mi-perfil/${s.is_me ? '' : `?id=${s.id}`}` }, say('dir.profile.edit')),
+      trajectory,
       ),
     ),
   );

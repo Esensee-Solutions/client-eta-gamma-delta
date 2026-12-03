@@ -159,6 +159,7 @@ footer { text-align: center; padding: 1.5rem 1rem 2.5rem; color: var(--muted); f
 .search::after { content: ''; position: absolute; left: 1.95rem; top: 56%; width: 7px; height: 2px; background: var(--muted); transform: rotate(45deg); }
 .chips { display: flex; gap: .4rem; flex-wrap: wrap; }
 .chip { min-height: 40px; padding: .35rem 1rem; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; font: 600 .9rem var(--sans); color: var(--muted); cursor: pointer; }
+.chip[href] { display: inline-flex; align-items: center; text-decoration: none; }
 .chip:hover { border-color: var(--purple); color: var(--purple); }
 .chip[aria-pressed='true'] { background: var(--purple); border-color: var(--purple); color: #fff; }
 .count { color: var(--muted); font-size: .92rem; margin: .4rem 0 .8rem; }
