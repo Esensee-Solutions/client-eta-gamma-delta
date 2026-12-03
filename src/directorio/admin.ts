@@ -120,11 +120,11 @@ async function invite(member: string) {
 async function exportCsv(me: Me, all: Group[]) {
   const { data, error } = await db.from('members').select('*').order('group_id').order('last_name');
   if (error) return toast(say('dir.error'));
-  const cols = ['first_name', 'last_name', 'group_id', 'status', 'pledge_class', 'position', 'email', 'phone', 'city', 'major', 'grad_year', 'birthday', 'instagram', 'employer'];
+  const cols = ['first_name', 'last_name', 'group_id', 'status', 'pledge_class', 'pledge_chapter', 'position', 'email', 'phone', 'city', 'major', 'grad_year', 'birthday', 'instagram', 'employer'];
   const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [
     cols.map((c) => cell(c === 'group_id' ? say('dir.f.group') : say(`dir.f.${c}`) === `dir.f.${c}` ? c : say(`dir.f.${c}`))).join(','),
-    ...(data ?? []).map((r) => cols.map((c) => cell(c === 'group_id' ? groupName(all, r.group_id) : r[c])).join(',')),
+    ...(data ?? []).map((r) => cols.map((c) => cell(c === 'group_id' ? groupName(all, r.group_id) : c === 'pledge_chapter' && r.pledge_chapter ? groupName(all, r.pledge_chapter) : r[c])).join(',')),
   ];
   // The BOM makes Excel read the accents correctly.
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });

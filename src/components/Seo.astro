@@ -80,7 +80,7 @@ const business = {
       var fromHere = document.referrer && new URL(document.referrer).origin === location.origin;
       var mine = (navigator.language || '').slice(0, 2).toLowerCase();
       var match = others.find(function (o) { return o[0] === mine; });
-      if (!fromHere && match) location.replace(match[1] + location.hash);
+      if (!fromHere && match) location.replace(match[1] + location.search + location.hash);
     } catch (e) {}
   </script>
 )}

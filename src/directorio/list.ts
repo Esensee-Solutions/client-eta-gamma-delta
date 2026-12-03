@@ -12,10 +12,34 @@ const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 run(async () => {
   const me = await signedIn();
   header(me, 'list');
-  const [all, { data, error }] = await Promise.all([groups(), db.rpc('directory')]);
+  const [all, { data, error }, { data: general, error: generalErr }] = await Promise.all([
+    groups(),
+    db.rpc('directory'),
+    db.from('admins').select('member_id').is('group_id', null),
+  ]);
   if (error) throw error;
+  if (generalErr) throw generalErr;
   const rows = data as Row[];
   const photos = await photoUrls(rows);
+
+  // Every chapter and Zona has its own page: history, board, Wall of Sisters, past presidents
+  // and residents, and Sorora del Año.
+  const groupLinks = h('div', { class: 'chips' }, ...all.map((g) => h('a', { class: 'chip', href: `${base}directorio/capitulo/?id=${g.id}` }, g.name)));
+
+  // The Directiva General: the admins table rows with group_id null.
+  const generalIds = new Set((general ?? []).map((a) => a.member_id));
+  const generalBoard = rows.filter((r) => generalIds.has(r.id));
+  const generalSection = generalBoard.length
+    ? h('div', {},
+        h('h2', {}, say('dir.generalboard')),
+        h('ul', { class: 'cards' }, ...generalBoard.map((r) =>
+          h('li', {}, h('a', { class: 'card person', href: `${base}directorio/hermana/?id=${r.id}` },
+            avatar(r.first_name, r.last_name, false, photos.get(r.id)),
+            h('span', { class: 'who' }, h('strong', {}, `${r.first_name} ${r.last_name}`), r.position && h('span', { class: 'muted small' }, r.position)),
+          )),
+        )),
+      )
+    : null;
 
   const search = h('input', { type: 'search', id: 'q', placeholder: say('dir.list.search'), 'aria-label': say('dir.list.search') }) as HTMLInputElement;
   const group = h(
@@ -70,6 +94,9 @@ run(async () => {
 
   app().replaceChildren(
     h('h1', { class: 'page-title' }, say('dir.list.title')),
+    h('h2', {}, say('dir.list.groups')),
+    groupLinks,
+    generalSection,
     h('div', { class: 'filters' }, h('div', { class: 'search' }, search), group, chips),
     count,
     list,

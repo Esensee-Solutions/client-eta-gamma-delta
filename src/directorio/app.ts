@@ -137,6 +137,12 @@ export function showPhone(p: string) {
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p;
 }
 
+/** A service_history or award's year, or year span: '2018–2019', or '2018–presente' while it's
+    still going (ended is null). */
+export function yearRange(started: number, ended: number | null) {
+  return `${started}–${ended ?? say('dir.year.present')}`;
+}
+
 export function showDate(iso: string) {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(lang === 'es' ? 'es-PR' : 'en-US', { day: 'numeric', month: 'long' });

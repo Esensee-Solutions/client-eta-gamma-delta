@@ -29,6 +29,29 @@ const groups = [
 const town = Object.fromEntries(groups.map(([id, , , place]) => [id, place.split(',')[0].replace(/^(UPR|Inter|PUCPR) ?/, '') || 'San Juan']));
 Object.assign(town, { alpha: 'Río Piedras', beta: 'Mayagüez', gamma: 'San Germán', delta: 'Ponce' });
 
+// Every chapter, the Zona its alumnae most often land in, and the chapter's own founding and
+// history for its Archivo Histórico page.
+const CHAPTERS = ['alpha', 'beta', 'gamma', 'delta'];
+const zonaOf = { 'zona-alpha': 'alpha', 'zona-beta': 'beta', 'zona-gamma': 'gamma', 'zona-delta': 'delta' };
+const chapterInfo = {
+  alpha: {
+    founded_year: 1928,
+    history: 'En marzo de 1928, un grupo de estudiantes de la Universidad de Puerto Rico en Río Piedras fundó la Eta Gamma Delta y, con ella, el Capítulo Alpha. Casi un siglo después, sigue formando líderes bajo los mismos principios de unión, servicio y excelencia.',
+  },
+  beta: {
+    founded_year: 1941,
+    history: 'El Capítulo Beta nació en 1941 en el recinto de Mayagüez, llevando la hermandad al oeste de la Isla. Sus hermanas han sido pioneras en ingeniería y en las ciencias.',
+  },
+  gamma: {
+    founded_year: 1946,
+    history: 'Fundado en 1946 en Inter American de San Germán, el Capítulo Gamma ha sido semillero de liderazgo comunitario en el suroeste de Puerto Rico.',
+  },
+  delta: {
+    founded_year: 1949,
+    history: 'El Capítulo Delta se fundó en 1949 en la Pontificia Universidad Católica de Puerto Rico, en Ponce, llevando la Eta Gamma Delta al sur de la Isla.',
+  },
+};
+
 const first = ['Adriana', 'Alejandra', 'Ana Sofía', 'Andrea', 'Beatriz', 'Camila', 'Carla', 'Carmen', 'Cristina', 'Daniela', 'Elena', 'Gabriela', 'Isabel', 'Jimena', 'Laura', 'Lucía', 'Marisol', 'María José', 'Mariana', 'Mónica', 'Natalia', 'Paola', 'Patricia', 'Paula', 'Raquel', 'Rocío', 'Sofía', 'Valeria', 'Verónica', 'Yolanda'];
 const last = ['Acevedo', 'Alicea', 'Báez', 'Colón', 'Cruz', 'Díaz', 'Feliciano', 'García', 'González', 'Irizarry', 'Laboy', 'López', 'Maldonado', 'Martínez', 'Medina', 'Méndez', 'Morales', 'Negrón', 'Ortiz', 'Pagán', 'Quiñones', 'Ramos', 'Rivera', 'Rodríguez', 'Rosado', 'Santiago', 'Soto', 'Torres', 'Vázquez', 'Vélez'];
 const majors = ['Biología', 'Ingeniería Química', 'Ingeniería Industrial', 'Contabilidad', 'Comunicaciones', 'Psicología', 'Enfermería', 'Administración de Empresas', 'Ciencias Políticas', 'Arquitectura', 'Educación', 'Mercadeo'];
@@ -43,8 +66,11 @@ const person = (group, status, extra = {}) => {
   while (used.has(name));
   used.add(name);
   const [fn, ln] = name.split('|');
-  const year = status === 'activa' ? 2026 + Math.floor(rand() * 4) : 1975 + Math.floor(rand() * 50);
+  // A board can backdate grad_year (a past officer); birthday and pledge_class follow it, so
+  // a sister who "graduated" in 1948 isn't also born after 1975.
+  const year = extra.grad_year ?? (status === 'activa' ? 2026 + Math.floor(rand() * 4) : 1975 + Math.floor(rand() * 50));
   const slug = `${fn}.${ln.split(' ')[0]}`.normalize('NFD').replace(/[^\w.]/g, '').toLowerCase();
+  const pledgeChapter = extra.pledge_chapter ?? (CHAPTERS.includes(group) ? group : zonaOf[group] ?? pick(CHAPTERS));
   people.push({
     first_name: fn,
     last_name: ln,
@@ -56,6 +82,7 @@ const person = (group, status, extra = {}) => {
     major: pick(majors),
     grad_year: year,
     pledge_class: `${rand() < 0.5 ? 'Primavera' : 'Otoño'} ${year - 3}`,
+    pledge_chapter: pledgeChapter,
     birthday: `${year - 22}-${String(1 + Math.floor(rand() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rand() * 28)).padStart(2, '0')}`,
     instagram: rand() < 0.6 ? `@${slug.replace('.', '_')}` : null,
     employer: status === 'alumna' ? pick(employers) : null,
@@ -72,20 +99,64 @@ for (const [id, , kind] of groups) {
   for (let i = 0; i < n; i++) person(id, kind === 'activo' ? 'activa' : 'alumna', i < 2 && id !== 'beta' ? { position: positions[i] } : i === 0 ? { position: 'Secretaria' } : {});
 }
 
+// Archivo Histórico: a handful of past presidents, past resident members, one committee and a
+// few Sorora del Año honorees per active chapter, reaching back to its founding — made up, the
+// same way the rest of this file is, enough to show the chapter page working. Real history
+// replaces this once the Eta supplies it.
+const serviceHistory = []; // [email, group_id, kind, label, started, ended]
+const awards = []; // [email, group_id, year]
+
+for (const chapter of CHAPTERS) {
+  const founded = chapterInfo[chapter].founded_year;
+  const zona = Object.keys(zonaOf).find((z) => zonaOf[z] === chapter);
+
+  let presYear = founded;
+  for (let i = 0; i < 4 && presYear < 2010; i++) {
+    const end = presYear + 8 + Math.floor(rand() * 12);
+    person(zona, 'alumna', { grad_year: end + 2, pledge_chapter: chapter });
+    const p = people.at(-1);
+    serviceHistory.push([p.email, chapter, 'position', 'Presidenta', presYear, end]);
+    if (i === 0) serviceHistory.push([p.email, chapter, 'committee', 'Comité de Servicio', end, end + 3]);
+    presYear = end;
+  }
+
+  let residentYear = founded + 10;
+  for (let i = 0; i < 2 && residentYear < 2015; i++) {
+    const end = residentYear + 10 + Math.floor(rand() * 10);
+    person(zona, 'alumna', { grad_year: end + 2, pledge_chapter: chapter });
+    serviceHistory.push([people.at(-1).email, chapter, 'position', 'Miembro Residente', residentYear, end]);
+    residentYear = end;
+  }
+
+  let awardYear = founded + 20;
+  for (let i = 0; i < 3 && awardYear < 2024; i++) {
+    person(zona, 'alumna', { grad_year: awardYear + 2, pledge_chapter: chapter });
+    awards.push([people.at(-1).email, chapter, awardYear]);
+    awardYear += 6 + Math.floor(rand() * 8);
+  }
+}
+
 const q = (v) => (v === null || v === undefined ? 'null' : Array.isArray(v) ? `array[${v.map(q).join(',')}]::text[]` : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
-const cols = ['first_name', 'last_name', 'group_id', 'status', 'email', 'phone', 'city', 'major', 'grad_year', 'pledge_class', 'birthday', 'instagram', 'employer', 'hidden', 'position'];
+const cols = ['first_name', 'last_name', 'group_id', 'status', 'email', 'phone', 'city', 'major', 'grad_year', 'pledge_class', 'pledge_chapter', 'birthday', 'instagram', 'employer', 'hidden', 'position'];
+const groupRow = (g) => {
+  const info = chapterInfo[g[0]];
+  return `  (${g.map(q).join(', ')}, ${q(info?.founded_year ?? null)}, ${q(info?.history ?? null)})`;
+};
 
 const sql = `-- DEMO DATA ONLY: generated by scripts/demo-seed.mjs. Every person here is made up.
 -- Running it again resets the demo.
 begin;
+delete from public.awards;
+delete from public.service_history;
 delete from public.moves;
 delete from public.admins;
 delete from public.members;
 delete from auth.users where email in (${DEMO_USERS.map((u) => q(u.email)).join(', ')});
 
-insert into public.groups (id, name, kind, place, sort) values
-${groups.map((g) => `  (${g.map(q).join(', ')})`).join(',\n')}
-on conflict (id) do update set name = excluded.name, kind = excluded.kind, place = excluded.place, sort = excluded.sort;
+insert into public.groups (id, name, kind, place, sort, founded_year, history) values
+${groups.map(groupRow).join(',\n')}
+on conflict (id) do update set name = excluded.name, kind = excluded.kind, place = excluded.place, sort = excluded.sort,
+  founded_year = excluded.founded_year, history = excluded.history;
 
 insert into public.members (${cols.join(', ')}) values
 ${people.map((p) => `  (${cols.map((c) => q(p[c])).join(', ')})`).join(',\n')};
@@ -93,6 +164,16 @@ ${people.map((p) => `  (${cols.map((c) => q(p[c])).join(', ')})`).join(',\n')};
 -- Boards: the demo board runs Beta; the demo Directiva General runs everything.
 ${DEMO_USERS.filter((u) => u.board !== undefined)
   .map((u) => `insert into public.admins (member_id, group_id) select id, ${q(u.board)} from public.members where email = ${q(u.email)};`)
+  .join('\n')}
+
+-- The Archivo Histórico: each past president, resident member, committee and Sorora del Año
+-- honoree, found by the email the row above gave her.
+${serviceHistory
+  .map(([email, group_id, kind, label, started, ended]) =>
+    `insert into public.service_history (member_id, group_id, kind, label, started, ended) select id, ${q(group_id)}, ${q(kind)}, ${q(label)}, ${started}, ${ended ?? 'null'} from public.members where email = ${q(email)};`)
+  .join('\n')}
+${awards
+  .map(([email, group_id, year]) => `insert into public.awards (member_id, group_id, year) select id, ${q(group_id)}, ${year} from public.members where email = ${q(email)};`)
   .join('\n')}
 
 -- The demo sign-ins (password ${q(DEMO_PASSWORD)}). Creating them ties each to her row above.
@@ -113,4 +194,7 @@ commit;
 `;
 
 writeFileSync(new URL('../supabase/seed-demo.sql', import.meta.url), sql);
-console.log(`supabase/seed-demo.sql: ${groups.length} groups, ${people.length} sisters, ${DEMO_USERS.length} demo sign-ins`);
+console.log(
+  `supabase/seed-demo.sql: ${groups.length} groups, ${people.length} sisters, ${DEMO_USERS.length} demo sign-ins, ` +
+    `${serviceHistory.length} Archivo Histórico entries, ${awards.length} Sorora del Año honorees`,
+);
