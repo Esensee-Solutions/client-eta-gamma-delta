@@ -208,6 +208,46 @@ footer { text-align: center; padding: 1.5rem 1rem 2.5rem; color: var(--muted); f
 .toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); background: var(--purple-xdk); color: #fff; padding: .8rem 1.2rem;
   border-radius: 12px; max-width: min(92vw, 30rem); box-shadow: 0 10px 30px rgb(0 0 0 / .25); z-index: 40; border-left: 4px solid var(--gold); }
 
+/* ---------- Archivo Histórico: more rhythm, and a little gold ---------- */
+.dir-section { margin: 2.2rem 0; }
+.dir-section > h2 { font-size: 1.5rem; padding-bottom: .5rem; border-bottom: 1px solid var(--purple-line); margin-bottom: 1rem; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.3rem 1.3rem; }
+
+/* Chapters and Zonas, as small group cards on the directory list */
+.group-mini-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; grid-template-columns: 1fr; }
+@media (min-width: 420px) { .group-mini-list { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 560px) { .group-mini-list { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 860px) { .group-mini-list { grid-template-columns: repeat(4, 1fr); } }
+.group-mini { display: flex; align-items: center; gap: .6rem; background: #fff; border: 1px solid var(--purple-line); border-radius: 14px;
+  padding: .55rem .75rem; text-decoration: none; color: inherit; min-width: 0; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.group-mini:hover { border-color: var(--purple); transform: translateY(-2px); box-shadow: 0 2px 4px rgb(42 15 79 / .06), 0 14px 30px -14px rgb(42 15 79 / .3); }
+.group-mini .letter { width: 38px; height: 38px; border-radius: 10px; font-size: 1.1rem; }
+.group-mini span { display: grid; line-height: 1.25; min-width: 0; }
+.group-mini strong { font: 600 .96rem var(--serif); color: var(--purple-dk); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-mini small { font-size: .74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Directiva General: a distinguished panel, not just another list */
+.general-panel { background: linear-gradient(160deg, var(--purple-dk), var(--purple-xdk)); border-radius: var(--radius); color: #fff;
+  padding: 1.2rem 1.3rem 1.3rem; box-shadow: var(--shadow); }
+.general-panel h2 { color: #fff; border: none; padding: 0; margin: 0 0 .9rem; }
+.general-panel .person { background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .18); }
+.general-panel .person:hover { border-color: var(--gold-br); box-shadow: none; }
+.general-panel .who strong { color: #fff; }
+.general-panel .who span.muted { color: #d9cdea; }
+
+/* A chapter or Zona's own page: a hero banner, like the homepage's */
+.chapter-hero { background: linear-gradient(165deg, var(--purple-lt), #fff 65%); border: 1px solid var(--purple-line); border-radius: var(--radius);
+  padding: 1.5rem 1.4rem; margin-bottom: 1.8rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: .3rem; }
+.chapter-hero .letter { width: 58px; height: 58px; font-size: 1.85rem; border-radius: 16px; margin-bottom: .5rem; }
+.chapter-hero h1 { margin-bottom: 0; }
+.chapter-hero .lead { margin: 0 0 .9rem; max-width: none; }
+.chapter-hero .bio { margin: 0; }
+
+/* Wall of Sisters: one card per five-year cohort */
+.cohort { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.1rem 1.2rem; }
+.cohort h3 { display: flex; align-items: center; gap: .55rem; font-size: 1.1rem; margin-bottom: .8rem; }
+.cohort h3::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); flex: none; }
+
 /* Sign-in */
 .login { max-width: 30rem; margin: 0 auto; text-align: center; }
 .login .monogram-sm { font: 600 3.4rem/1 var(--serif); letter-spacing: .08em; color: var(--gold); margin: .5rem 0 .3rem; }

@@ -70,6 +70,13 @@ export async function groups(): Promise<Group[]> {
 }
 export const groupName = (list: Group[], id: string) => list.find((g) => g.id === id)?.name ?? id;
 
+/** The Greek letter a chapter or Zona is named for, the same badge the public homepage shows. */
+const GREEK_LETTERS: Record<string, string> = { Alpha: 'Α', Beta: 'Β', Gamma: 'Γ', Delta: 'Δ', Epsilon: 'Ε', Kappa: 'Κ', Omega: 'Ω', Tau: 'Τ' };
+export function groupLetter(name: string): string {
+  const word = name.trim().split(/\s+/).pop() ?? '';
+  return GREEK_LETTERS[word] ?? word.slice(0, 1).toUpperCase();
+}
+
 /** The directory's header: the brand, the menu, and who is signed in. */
 export function header(me: Me, current: 'list' | 'me' | 'admin' | 'none') {
   const link = (key: string, path: string, here: boolean) =>

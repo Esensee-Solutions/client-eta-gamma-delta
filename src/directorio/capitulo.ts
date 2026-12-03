@@ -2,7 +2,7 @@
    of Sisters (every sister grouped by the five-year span she pledged in), past presidents, past
    resident members and Sorora del Año. Names come from directory(), the same call every other
    page uses, so a sister sees every name here regardless of whose board she's on. */
-import { app, avatar, base, db, h, header, photoUrls, run, say, signedIn, yearRange } from './app';
+import { app, avatar, base, db, groupLetter, h, header, photoUrls, run, say, signedIn, yearRange } from './app';
 
 type Sister = {
   id: string; first_name: string; last_name: string; position: string | null;
@@ -89,25 +89,38 @@ run(async () => {
 
   app().replaceChildren(
     back,
-    h('h1', { class: 'page-title' }, group.name),
-    h('p', { class: 'lead' }, [group.place, founded && say('dir.capitulo.since', { year: founded })].filter(Boolean).join(' · ')),
-    group.history && h('p', { class: 'bio' }, group.history),
+    h('div', { class: 'chapter-hero' },
+      h('span', { class: 'letter', 'aria-hidden': 'true' }, groupLetter(group.name)),
+      h('h1', {}, group.name),
+      h('p', { class: 'lead' }, [group.place, founded && say('dir.capitulo.since', { year: founded })].filter(Boolean).join(' · ')),
+      group.history && h('p', { class: 'bio' }, group.history),
+    ),
 
-    h('h2', {}, say('dir.capitulo.board')),
-    cardGrid(board, (s) => s.position, 'dir.capitulo.board.none'),
+    h('div', { class: 'dir-section' },
+      h('h2', {}, say('dir.capitulo.board')),
+      cardGrid(board, (s) => s.position, 'dir.capitulo.board.none'),
+    ),
 
-    h('h2', {}, say('dir.capitulo.cohorts')),
-    cohortKeys.length
-      ? h('div', { class: 'stack' }, ...cohortKeys.map((key) => h('div', {}, h('h3', {}, key), cardGrid(cohorts.get(key)!, (s) => s.pledge_class, 'dir.capitulo.cohorts.none'))))
-      : h('p', { class: 'muted small' }, say('dir.capitulo.cohorts.none')),
+    h('div', { class: 'dir-section' },
+      h('h2', {}, say('dir.capitulo.cohorts')),
+      cohortKeys.length
+        ? h('div', { class: 'stack' }, ...cohortKeys.map((key) => h('div', { class: 'cohort' }, h('h3', {}, key), cardGrid(cohorts.get(key)!, (s) => s.pledge_class, 'dir.capitulo.cohorts.none'))))
+        : h('p', { class: 'muted small' }, say('dir.capitulo.cohorts.none')),
+    ),
 
-    h('h2', {}, say('dir.capitulo.presidents')),
-    timeline(presidents, 'dir.capitulo.presidents.none'),
+    h('div', { class: 'dir-section' },
+      h('h2', {}, say('dir.capitulo.presidents')),
+      h('div', { class: 'panel' }, timeline(presidents, 'dir.capitulo.presidents.none')),
+    ),
 
-    h('h2', {}, say('dir.capitulo.residents')),
-    timeline(residents, 'dir.capitulo.residents.none'),
+    h('div', { class: 'dir-section' },
+      h('h2', {}, say('dir.capitulo.residents')),
+      h('div', { class: 'panel' }, timeline(residents, 'dir.capitulo.residents.none')),
+    ),
 
-    h('h2', {}, say('dir.capitulo.awards')),
-    timeline(honorEntries, 'dir.capitulo.awards.none'),
+    h('div', { class: 'dir-section' },
+      h('h2', {}, say('dir.capitulo.awards')),
+      h('div', { class: 'panel' }, timeline(honorEntries, 'dir.capitulo.awards.none')),
+    ),
   );
 });
