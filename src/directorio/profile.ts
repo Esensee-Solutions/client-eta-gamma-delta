@@ -29,11 +29,13 @@ run(async () => {
   const honorList = (honors ?? []).length
     ? h('ol', { class: 'timeline' }, ...(honors ?? []).map((r) => h('li', {}, h('span', { class: 'year' }, String(r.year)), h('span', {}, `${say('dir.capitulo.awards')}, ${where(r.group_id)}`))))
     : null;
-  const trajectory = (positions || committees || honorList) && h('div', { class: 'stack' },
+  const trajectory = (positions || committees || honorList) && h('div', { class: 'dir-section' },
     h('h2', {}, say('dir.profile.trajectory')),
-    positions && h('div', {}, h('h3', {}, say('dir.profile.positions')), positions),
-    committees && h('div', {}, h('h3', {}, say('dir.profile.committees')), committees),
-    honorList && h('div', {}, h('h3', {}, say('dir.profile.awards')), honorList),
+    h('div', { class: 'stack' },
+      positions && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.positions')), positions),
+      committees && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.committees')), committees),
+      honorList && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.awards')), honorList),
+    ),
   );
 
   const photo = (await photoUrls([s])).get(s.id);

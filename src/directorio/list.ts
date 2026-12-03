@@ -1,5 +1,5 @@
 /* /directorio/: every sister, with search and filters. One list for 50 or 3,000 sisters. */
-import { app, avatar, base, db, groupName, groups, h, header, photoUrls, run, say, signedIn } from './app';
+import { app, avatar, base, db, groupLetter, groupName, groups, h, header, photoUrls, run, say, signedIn } from './app';
 
 type Row = {
   id: string; first_name: string; last_name: string; group_id: string; status: string;
@@ -24,13 +24,21 @@ run(async () => {
 
   // Every chapter and Zona has its own page: history, board, Wall of Sisters, past presidents
   // and residents, and Sorora del Año.
-  const groupLinks = h('div', { class: 'chips' }, ...all.map((g) => h('a', { class: 'chip', href: `${base}directorio/capitulo/?id=${g.id}` }, g.name)));
+  const groupLinks = h('div', { class: 'dir-section' },
+    h('h2', {}, say('dir.list.groups')),
+    h('ul', { class: 'group-mini-list' }, ...all.map((g) =>
+      h('li', {}, h('a', { class: 'group-mini', href: `${base}directorio/capitulo/?id=${g.id}` },
+        h('span', { class: 'letter', 'aria-hidden': 'true' }, groupLetter(g.name)),
+        h('span', {}, h('strong', {}, g.name), h('small', {}, g.place)),
+      )),
+    )),
+  );
 
   // The Directiva General: the admins table rows with group_id null.
   const generalIds = new Set((general ?? []).map((a) => a.member_id));
   const generalBoard = rows.filter((r) => generalIds.has(r.id));
   const generalSection = generalBoard.length
-    ? h('div', {},
+    ? h('div', { class: 'dir-section general-panel' },
         h('h2', {}, say('dir.generalboard')),
         h('ul', { class: 'cards' }, ...generalBoard.map((r) =>
           h('li', {}, h('a', { class: 'card person', href: `${base}directorio/hermana/?id=${r.id}` },
@@ -94,7 +102,6 @@ run(async () => {
 
   app().replaceChildren(
     h('h1', { class: 'page-title' }, say('dir.list.title')),
-    h('h2', {}, say('dir.list.groups')),
     groupLinks,
     generalSection,
     h('div', { class: 'filters' }, h('div', { class: 'search' }, search), group, chips),
