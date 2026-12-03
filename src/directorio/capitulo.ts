@@ -1,14 +1,18 @@
-/* /directorio/capitulo/?id=…: a chapter or Zona's own page — its history, current board, Wall
-   of Sisters (every sister grouped by the five-year span she pledged in), past presidents, past
-   resident members and Sorora del Año. Names come from directory(), the same call every other
-   page uses, so a sister sees every name here regardless of whose board she's on. */
-import { app, avatar, base, db, groupLetter, h, header, photoUrls, run, say, signedIn, yearRange } from './app';
+/* /directorio/capitulo/?id=…: a chapter or Zona's own page — its history, current board, the
+   sisters in it today, its Wall of Sisters (every sister who pledged there, by the five-year
+   span she pledged in), past presidents, past resident members and Sorora del Año. Names come
+   from directory(), the same call every other page uses, so a sister sees every name here
+   regardless of whose board she's on. */
+import { app, avatar, base, db, groupLetter, h, header, icon, photoUrls, plural, run, say, show, signedIn, yearRange } from './app';
 
 type Sister = {
-  id: string; first_name: string; last_name: string; position: string | null;
+  id: string; first_name: string; last_name: string; group_id: string; position: string | null;
   pledge_class: string | null; pledge_chapter: string | null; photo_at: string | null;
 };
 type Entry = { memberId: string; years: string };
+
+/** How many of today's sisters the page shows before it sends her to the full list. */
+const FACES_TODAY = 12;
 
 const pledgeYear = (pledgeClass: string | null): number | null => {
   const m = pledgeClass?.match(/\d{4}/);
@@ -17,8 +21,8 @@ const pledgeYear = (pledgeClass: string | null): number | null => {
 
 run(async () => {
   const me = await signedIn();
-  header(me, 'none');
   const id = new URLSearchParams(location.search).get('id');
+  header(me, id === me.group_id ? 'chapter' : 'none');
   const back = h('a', { class: 'back', href: `${base}directorio/` }, say('dir.profile.back'));
 
   const [{ data: all, error: groupsErr }, { data: admins, error: adminsErr }, { data: service, error: serviceErr }, { data: honors, error: honorsErr }, { data: sisters, error: sistersErr }] =
@@ -41,33 +45,42 @@ run(async () => {
   const everyone = sisters as Sister[];
   const byId = new Map(everyone.map((s) => [s.id, s]));
   const photos = await photoUrls(everyone);
-
-  const nameLink = (memberId: string) => {
-    const s = byId.get(memberId);
-    return s ? h('a', { href: `${base}directorio/hermana/?id=${memberId}` }, `${s.first_name} ${s.last_name}`) : say('dir.profile.notfound');
-  };
-  const timeline = (entries: Entry[], emptyKey: string) =>
-    entries.length
-      ? h('ol', { class: 'timeline' }, ...entries.map((e) => h('li', {}, h('span', { class: 'year' }, e.years), h('span', {}, nameLink(e.memberId)))))
-      : h('p', { class: 'muted small' }, say(emptyKey));
+  const profile = (memberId: string) => `${base}directorio/hermana/?id=${memberId}`;
 
   const personCard = (s: Sister, note?: string | null) =>
     h('li', {},
-      h('a', { class: 'card person', href: `${base}directorio/hermana/?id=${s.id}` },
+      h('a', { class: 'card person', href: profile(s.id) },
         avatar(s.first_name, s.last_name, false, photos.get(s.id)),
         h('span', { class: 'who' }, h('strong', {}, `${s.first_name} ${s.last_name}`), note && h('span', { class: 'muted small' }, note)),
       ),
     );
-  const cardGrid = (list: Sister[], note: (s: Sister) => string | null | undefined, emptyKey: string) =>
-    list.length ? h('ul', { class: 'cards' }, ...list.map((s) => personCard(s, note(s)))) : h('p', { class: 'muted small' }, say(emptyKey));
+  // A wall of faces: her photo or initials, her name, and one short line under it.
+  const faces = (list: Sister[], note: (s: Sister) => string | null | undefined) =>
+    h('ul', { class: 'faces' }, ...list.map((s) =>
+      h('li', {}, h('a', { class: 'face', href: profile(s.id) },
+        avatar(s.first_name, s.last_name, false, photos.get(s.id)),
+        h('span', { class: 'cap' }, h('strong', {}, `${s.first_name} ${s.last_name}`), note(s) && h('small', {}, note(s))),
+      )),
+    ));
+  // A roll of names with their years: past presidents, past resident members.
+  const roll = (entries: Entry[]) =>
+    h('ol', { class: 'roll' }, ...entries.map((e) => {
+      const s = byId.get(e.memberId);
+      return h('li', {},
+        s ? avatar(s.first_name, s.last_name, false, photos.get(s.id)) : h('span', { class: 'avatar', 'aria-hidden': 'true' }),
+        s ? h('a', { href: profile(s.id) }, `${s.first_name} ${s.last_name}`) : h('span', { class: 'muted' }, say('dir.profile.notfound')),
+        h('span', { class: 'year' }, e.years),
+      );
+    }));
 
   const positions = (service ?? []).filter((r) => r.kind === 'position');
   const presidents: Entry[] = positions.filter((r) => r.label === 'Presidenta').map((r) => ({ memberId: r.member_id, years: yearRange(r.started, r.ended) }));
   const residents: Entry[] = positions.filter((r) => r.label === 'Miembro Residente').map((r) => ({ memberId: r.member_id, years: yearRange(r.started, r.ended) }));
-  const honorEntries: Entry[] = (honors ?? []).map((r) => ({ memberId: r.member_id, years: String(r.year) }));
+  const honorees = (honors ?? []).filter((r) => byId.has(r.member_id));
 
   const boardIds = new Set((admins ?? []).map((a) => a.member_id));
   const board = everyone.filter((s) => boardIds.has(s.id));
+  const today = everyone.filter((s) => s.group_id === id);
 
   // Wall of Sisters: everyone who pledged into this chapter or Zona, by the five-year span
   // (counted from its founding) she pledged in.
@@ -87,40 +100,67 @@ run(async () => {
   }
   const cohortKeys = [...cohorts.keys()].sort();
 
-  app().replaceChildren(
+  const zona = group.kind === 'zona';
+  const stat = (n: number, key: string) => n > 0 && h('li', {}, h('strong', {}, String(n)), h('span', {}, plural(key, n)));
+  const hero = h('header', { class: 'dir-hero' },
+    h('span', { class: 'watermark letter-mark', 'aria-hidden': 'true' }, groupLetter(group.name)),
+    h('span', { class: zona ? 'letter zona' : 'letter', 'aria-hidden': 'true' }, groupLetter(group.name)),
+    h('p', { class: 'eyebrow' }, [say(`dir.capitulo.kind.${zona ? 'zona' : 'activo'}`), founded && say('dir.capitulo.since', { year: founded })].filter(Boolean).join(' · ')),
+    h('h1', {}, group.name),
+    h('p', { class: 'hero-lead' }, group.place),
+    group.history && h('p', { class: 'bio' }, group.history),
+    h('ul', { class: 'stats' },
+      stat(today.length, 'dir.list.stat.sisters'),
+      stat(pledged.length, 'dir.capitulo.stat.pledged'),
+      stat(presidents.length, 'dir.capitulo.stat.presidents'),
+    ),
+  );
+
+  // Each part of the page, and a chip up top that jumps to it. A part with nothing to show
+  // yet stays off the page.
+  const part = (anchor: string, key: string, show: boolean, body: () => HTMLElement, aside?: HTMLElement | false) =>
+    show && { anchor, key, el: h('section', { class: 'dir-section', id: anchor },
+      aside ? h('div', { class: 'section-head' }, h('h2', {}, say(key)), aside) : h('h2', {}, say(key)),
+      body(),
+    ) };
+  const parts = [
+    part('directiva', 'dir.capitulo.board', true, () =>
+      board.length
+        ? h('ul', { class: 'cards' }, ...board.map((s) => personCard(s, s.position)))
+        : h('p', { class: 'muted small' }, say('dir.capitulo.board.none'))),
+    part('hoy', 'dir.capitulo.today', today.length > 0, () => faces(today.slice(0, FACES_TODAY), (s) => s.position ?? s.pledge_class),
+      today.length > FACES_TODAY && h('a', { class: 'more', href: `${base}directorio/?g=${group.id}#hermanas` }, say('dir.capitulo.today.all', { n: today.length }), icon('right'))),
+    part('promociones', 'dir.capitulo.cohorts', cohortKeys.length > 0, () =>
+      h('div', { class: 'cohorts' }, ...cohortKeys.map((key) =>
+        h('div', { class: 'cohort' },
+          h('h3', {}, key, h('span', { class: 'n' }, String(cohorts.get(key)!.length))),
+          faces(cohorts.get(key)!, (s) => s.pledge_class),
+        )))),
+    part('presidentas', 'dir.capitulo.presidents', presidents.length > 0, () => h('div', { class: 'panel' }, roll(presidents))),
+    part('residentes', 'dir.capitulo.residents', residents.length > 0, () => h('div', { class: 'panel' }, roll(residents))),
+    part('sorora', 'dir.capitulo.awards', honorees.length > 0, () =>
+      h('ul', { class: 'honors' }, ...honorees.map((r) => {
+        const s = byId.get(r.member_id)!;
+        return h('li', {}, h('a', { class: 'honor', href: profile(s.id) },
+          icon('star'),
+          avatar(s.first_name, s.last_name, false, photos.get(s.id)),
+          h('span', { class: 'txt' }, h('span', { class: 'year' }, String(r.year)), h('strong', {}, `${s.first_name} ${s.last_name}`)),
+        ));
+      }))),
+  ].filter((p): p is { anchor: string; key: string; el: HTMLElement } => Boolean(p));
+  const el = (anchor: string) => parts.find((p) => p.anchor === anchor)?.el;
+  const archive = ['promociones', 'presidentas', 'residentes', 'sorora'].some(el);
+
+  show(
     back,
-    h('div', { class: 'chapter-hero' },
-      h('span', { class: 'letter', 'aria-hidden': 'true' }, groupLetter(group.name)),
-      h('h1', {}, group.name),
-      h('p', { class: 'lead' }, [group.place, founded && say('dir.capitulo.since', { year: founded })].filter(Boolean).join(' · ')),
-      group.history && h('p', { class: 'bio' }, group.history),
-    ),
-
-    h('div', { class: 'dir-section' },
-      h('h2', {}, say('dir.capitulo.board')),
-      cardGrid(board, (s) => s.position, 'dir.capitulo.board.none'),
-    ),
-
-    h('div', { class: 'dir-section' },
-      h('h2', {}, say('dir.capitulo.cohorts')),
-      cohortKeys.length
-        ? h('div', { class: 'stack' }, ...cohortKeys.map((key) => h('div', { class: 'cohort' }, h('h3', {}, key), cardGrid(cohorts.get(key)!, (s) => s.pledge_class, 'dir.capitulo.cohorts.none'))))
-        : h('p', { class: 'muted small' }, say('dir.capitulo.cohorts.none')),
-    ),
-
-    h('div', { class: 'dir-section' },
-      h('h2', {}, say('dir.capitulo.presidents')),
-      h('div', { class: 'panel' }, timeline(presidents, 'dir.capitulo.presidents.none')),
-    ),
-
-    h('div', { class: 'dir-section' },
-      h('h2', {}, say('dir.capitulo.residents')),
-      h('div', { class: 'panel' }, timeline(residents, 'dir.capitulo.residents.none')),
-    ),
-
-    h('div', { class: 'dir-section' },
-      h('h2', {}, say('dir.capitulo.awards')),
-      h('div', { class: 'panel' }, timeline(honorEntries, 'dir.capitulo.awards.none')),
-    ),
+    hero,
+    parts.length > 2 && h('nav', { class: 'jump', 'aria-label': group.name }, ...parts.map((p) => h('a', { class: 'chip', href: `#${p.anchor}` }, say(p.key)))),
+    el('directiva'),
+    el('hoy'),
+    el('promociones'),
+    // Past presidents and past resident members read side by side where there's room.
+    el('presidentas') && el('residentes') ? h('div', { class: 'duo' }, el('presidentas'), el('residentes')) : (el('presidentas') ?? el('residentes')),
+    el('sorora'),
+    !archive && h('p', { class: 'notice' }, say('dir.capitulo.archive.none', { name: group.name })),
   );
 });

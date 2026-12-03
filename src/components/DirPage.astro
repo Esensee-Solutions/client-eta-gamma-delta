@@ -19,7 +19,9 @@ const copy = Object.fromEntries(Object.entries(site[lang]).filter(([k]) => k.sta
 <Layout lang={lang} page={page} metaPrefix={metaPrefix} hidden>
   <div class="dir">
     <header id="dir-header" class="dir-header"><span class="dir-brand"><span class="badge" aria-hidden="true">ΗΓΔ</span>{copy['dir.nav.list']}</span></header>
-    <div id="app" class="dir-main" aria-live="polite"><p class="muted">{t('dir.loading')}</p></div>
+    <div id="app" class="dir-main" aria-live="polite">
+      <div class="dir-loading"><span class="dir-loading-mark" aria-hidden="true">ΗΓΔ</span><p>{t('dir.loading')}</p></div>
+    </div>
     <p id="toast" class="toast" role="status" hidden></p>
   </div>
   <script type="application/json" id="dir-copy" set:html={JSON.stringify(copy).replace(/</g, '\\u003c')} />

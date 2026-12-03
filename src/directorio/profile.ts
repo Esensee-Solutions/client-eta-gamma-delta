@@ -1,5 +1,5 @@
 /* /directorio/hermana/?id=…: one page that fills itself in with whichever sister was chosen. */
-import { app, avatar, base, db, groupName, groups, h, header, photoUrls, run, say, showDate, showPhone, signedIn, yearRange } from './app';
+import { app, avatar, base, db, groupName, groups, h, header, icon, photoUrls, run, say, showDate, showPhone, signedIn, yearRange } from './app';
 
 run(async () => {
   const me = await signedIn();
@@ -18,6 +18,7 @@ run(async () => {
   if (serviceErr) throw serviceErr;
   if (honorsErr) throw honorsErr;
   const where = (groupId: string | null) => (groupId ? groupName(all, groupId) : say('dir.generalboard'));
+  const chapterPage = (groupId: string) => `${base}directorio/capitulo/?id=${groupId}`;
   const serviceList = (kind: string) => {
     const rows = (service ?? []).filter((r) => r.kind === kind);
     return rows.length
@@ -27,15 +28,20 @@ run(async () => {
   const positions = serviceList('position');
   const committees = serviceList('committee');
   const honorList = (honors ?? []).length
-    ? h('ol', { class: 'timeline' }, ...(honors ?? []).map((r) => h('li', {}, h('span', { class: 'year' }, String(r.year)), h('span', {}, `${say('dir.capitulo.awards')}, ${where(r.group_id)}`))))
+    ? h('ul', { class: 'honors' }, ...(honors ?? []).map((r) =>
+        h('li', {}, h('div', { class: 'honor' },
+          icon('star'),
+          h('span', { class: 'txt' }, h('span', { class: 'year' }, String(r.year)), h('strong', {}, say('dir.capitulo.awards')), h('small', {}, where(r.group_id))),
+        ))))
     : null;
-  const trajectory = (positions || committees || honorList) && h('div', { class: 'dir-section' },
+  const served = [
+    positions && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.positions')), positions),
+    committees && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.committees')), committees),
+  ].filter(Boolean) as HTMLElement[];
+  const trajectory = (served.length > 0 || honorList) && h('div', { class: 'dir-section' },
     h('h2', {}, say('dir.profile.trajectory')),
-    h('div', { class: 'stack' },
-      positions && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.positions')), positions),
-      committees && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.committees')), committees),
-      honorList && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.awards')), honorList),
-    ),
+    served.length > 0 && h('div', { class: served.length > 1 && 'duo' }, ...served),
+    honorList && h('div', { class: 'recognitions' }, h('h3', {}, say('dir.profile.awards')), honorList),
   );
 
   const photo = (await photoUrls([s])).get(s.id);
@@ -45,7 +51,7 @@ run(async () => {
     value ? h('div', { class: 'fact' }, h('dt', {}, say(key)), h('dd', {}, value)) : null;
   const facts = [
     row('dir.f.pledge_class', s.pledge_class),
-    row('dir.f.pledge_chapter', s.pledge_chapter && h('a', { href: `${base}directorio/capitulo/?id=${s.pledge_chapter}` }, groupName(all, s.pledge_chapter))),
+    row('dir.f.pledge_chapter', s.pledge_chapter && h('a', { href: chapterPage(s.pledge_chapter) }, groupName(all, s.pledge_chapter))),
     row('dir.f.major', s.major),
     row('dir.f.grad_year', s.grad_year && String(s.grad_year)),
     row('dir.f.employer', s.employer),
@@ -68,20 +74,21 @@ run(async () => {
         h('div', {},
           h('h1', {}, `${s.first_name} ${s.last_name}`),
           h('span', { class: 'pills' },
-            h('span', { class: s.group_id.startsWith('zona-') ? 'pill zona' : 'pill' }, groupName(all, s.group_id)),
+            h('a', { class: s.group_id.startsWith('zona-') ? 'pill zona' : 'pill', href: chapterPage(s.group_id) }, groupName(all, s.group_id)),
             h('span', { class: 'pill' }, say(`dir.status.${s.status}`)),
             s.position && h('span', { class: 'pill cargo' }, s.position),
           ),
         ),
       ),
-      digits && h('div', { class: 'actions' },
-        h('a', { class: 'button', href: `tel:+1${digits}` }, say('dir.profile.call')),
-        h('a', { class: 'button ghost', href: `https://wa.me/1${digits}`, rel: 'noopener', target: '_blank' }, say('dir.profile.whatsapp')),
+      (digits || s.email || s.can_edit) && h('div', { class: 'actions' },
+        digits && h('a', { class: 'button', href: `tel:+1${digits}` }, icon('phone'), say('dir.profile.call')),
+        digits && h('a', { class: 'button ghost', href: `https://wa.me/1${digits}`, rel: 'noopener', target: '_blank' }, icon('chat'), say('dir.profile.whatsapp')),
+        s.email && h('a', { class: 'button ghost', href: `mailto:${s.email}` }, icon('mail'), say('dir.f.email')),
+        s.can_edit && h('a', { class: 'button ghost', href: `${base}directorio/mi-perfil/${s.is_me ? '' : `?id=${s.id}`}` }, icon('edit'), say('dir.profile.edit')),
       ),
       s.bio && h('p', { class: 'bio' }, s.bio),
       h('dl', { class: 'facts' }, ...facts),
       someHidden && h('p', { class: 'muted small' }, say('dir.profile.hidden')),
-      s.can_edit && h('a', { class: 'button ghost', href: `${base}directorio/mi-perfil/${s.is_me ? '' : `?id=${s.id}`}` }, say('dir.profile.edit')),
       trajectory,
       ),
     ),

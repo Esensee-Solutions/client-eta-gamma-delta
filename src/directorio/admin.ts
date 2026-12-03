@@ -1,7 +1,7 @@
 /* /directorio/administrar/: the boards' tools. A chapter or Zona board sees its own sisters; the
    Directiva General sees everyone. The database refuses anything outside a board's reach, so
    this page only offers what it will accept. */
-import { app, avatar, base, db, groupName, groups, h, header, isBoard, isGeneral, photoUrls, run, say, signedIn, toast, type Group, type Me } from './app';
+import { app, avatar, base, db, groupName, groups, h, header, icon, isBoard, isGeneral, photoUrls, plural, run, say, signedIn, toast, type Group, type Me } from './app';
 
 run(async () => {
   const me = await signedIn();
@@ -14,14 +14,18 @@ run(async () => {
   const picker = h('select', { id: 'group', onchange: (e: Event) => { current = (e.target as HTMLSelectElement).value; draw(); } },
     ...mine.map((g) => h('option', { value: g.id }, `${g.name} · ${g.place}`))) as HTMLSelectElement;
   const list = h('div', { class: 'admin-list' });
+  const count = h('p', { class: 'count', role: 'status' });
   const addForm = addSister(() => current, draw);
 
   app().replaceChildren(
-    h('h1', { class: 'page-title' }, say('dir.admin.title')),
-    h('p', { class: 'lead' }, say('dir.admin.lead', { scope: isGeneral(me) ? say('dir.admin.everything') : mine.map((g) => g.name).join(', ') })),
-    h('div', { class: 'admin-tools' },
+    h('div', { class: 'page-head' },
+      h('h1', { class: 'page-title' }, say('dir.admin.title')),
+      h('p', { class: 'lead' }, say('dir.admin.lead', { scope: isGeneral(me) ? say('dir.admin.everything') : mine.map((g) => g.name).join(', ') })),
+    ),
+    h('div', { class: 'admin-tools card' },
       h('div', { class: 'field' }, h('label', { for: 'group' }, say('dir.admin.group')), picker),
-      h('button', { type: 'button', class: 'button ghost', onclick: () => exportCsv(me, all) }, say('dir.admin.export'))),
+      h('button', { type: 'button', class: 'button ghost', onclick: () => exportCsv(me, all) }, icon('download'), say('dir.admin.export'))),
+    count,
     list,
     addForm,
   );
@@ -46,10 +50,36 @@ run(async () => {
       } }, h('option', { value: '' }, say('dir.admin.move.to')),
         ...all.filter((g) => g.id !== current).map((g) => h('option', { value: g.id }, g.name)));
       const boardId = boardOf.get(p.id);
+      // What a board does every day stays on the row; what it does rarely (and can't take
+      // back as easily) waits behind "Más".
+      const more = h('div', { class: 'row-more', id: `more-${p.id}`, hidden: true },
+        move,
+        h('button', { type: 'button', class: 'button small ghost', onclick: async () => {
+          const { error } = boardId
+            ? await db.from('admins').delete().eq('id', boardId)
+            : await db.from('admins').insert({ member_id: p.id, group_id: current });
+          if (error) return toast(say('dir.error'));
+          draw();
+        } }, say(boardId ? 'dir.admin.unboard' : 'dir.admin.makeboard')),
+        p.id !== me.id && h('button', { type: 'button', class: 'button small danger', onclick: async () => {
+          if (!confirm(say('dir.admin.remove.confirm', { name }))) return;
+          const { error } = await db.from('members').delete().eq('id', p.id);
+          if (error) return toast(say('dir.error'));
+          draw();
+        } }, say('dir.admin.remove')),
+      );
+      const moreButton = h('button', { type: 'button', class: 'button small ghost more', 'aria-expanded': 'false', 'aria-controls': more.id, 'aria-label': `${say('dir.admin.more')}: ${name}`, onclick: () => {
+        more.hidden = !more.hidden;
+        moreButton.setAttribute('aria-expanded', String(!more.hidden));
+      } }, say('dir.admin.more'), icon('down'));
       return h('li', { class: 'row' },
         h('div', { class: 'row-who' }, avatar(p.first_name, p.last_name, false, photos.get(p.id)), h('div', { class: 'who' },
           h('a', { href: `${base}directorio/hermana/?id=${p.id}` }, h('strong', {}, name)),
-          h('span', { class: 'muted small' }, [p.position, boardId && say('dir.admin.board'), !p.user_id && say('dir.admin.nologin')].filter(Boolean).join(' · ')))),
+          (p.position || boardId || !p.user_id) && h('span', { class: 'pills' },
+            p.position && h('span', { class: 'pill cargo' }, p.position),
+            boardId && h('span', { class: 'pill zona' }, say('dir.admin.board')),
+            !p.user_id && h('span', { class: 'pill quiet' }, say('dir.admin.nologin')),
+          ))),
         h('div', { class: 'row-actions' },
           h('a', { class: 'button small ghost', href: `${base}directorio/mi-perfil/?id=${p.id}` }, say('dir.admin.edit')),
           p.email && h('button', { type: 'button', class: 'button small ghost', onclick: async (e: Event) => {
@@ -59,23 +89,12 @@ run(async () => {
             b.disabled = false;
             draw();
           } }, say(p.user_id ? 'dir.admin.resend' : 'dir.admin.invite')),
-          move,
-          h('button', { type: 'button', class: 'button small ghost', onclick: async () => {
-            const { error } = boardId
-              ? await db.from('admins').delete().eq('id', boardId)
-              : await db.from('admins').insert({ member_id: p.id, group_id: current });
-            if (error) return toast(say('dir.error'));
-            draw();
-          } }, say(boardId ? 'dir.admin.unboard' : 'dir.admin.makeboard')),
-          p.id !== me.id && h('button', { type: 'button', class: 'button small danger', onclick: async () => {
-            if (!confirm(say('dir.admin.remove.confirm', { name }))) return;
-            const { error } = await db.from('members').delete().eq('id', p.id);
-            if (error) return toast(say('dir.error'));
-            draw();
-          } }, say('dir.admin.remove')),
+          moreButton,
         ),
+        more,
       );
     })));
+    count.textContent = plural('dir.list.count', (people ?? []).length);
   }
   await draw();
 });
@@ -83,7 +102,7 @@ run(async () => {
 function addSister(group: () => string, done: () => void) {
   const field = (name: string, type = 'text') =>
     h('div', { class: 'field' }, h('label', { for: `new-${name}` }, say(`dir.f.${name}`)), h('input', { id: `new-${name}`, name, type, required: true }));
-  const form = h('form', { class: 'card stack', onsubmit: async (e: Event) => {
+  const form = h('form', { class: 'card stack add-sister', onsubmit: async (e: Event) => {
     e.preventDefault();
     const f = new FormData(form as HTMLFormElement);
     const { data: added, error } = await db.from('members').insert({
@@ -100,7 +119,7 @@ function addSister(group: () => string, done: () => void) {
   } },
     h('h2', {}, say('dir.admin.add')),
     h('p', { class: 'muted small' }, say('dir.admin.add.note')),
-    field('first_name'), field('last_name'), field('email', 'email'),
+    h('div', { class: 'form-grid three' }, field('first_name'), field('last_name'), field('email', 'email')),
     h('button', { type: 'submit', class: 'button' }, say('dir.admin.add.button')),
   );
   return form;
