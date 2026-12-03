@@ -20,6 +20,9 @@ export function say(key: string, vars: Record<string, string | number> = {}): st
   return text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 }
 
+/** A label that has a singular: '….one' when there is exactly one. */
+export const plural = (key: string, n: number) => say(n === 1 ? `${key}.one` : key, { n });
+
 type Child = Node | string | null | undefined | false;
 /** h('a', { href: '/x', class: 'y' }, 'text', otherNode) */
 export function h(tag: string, attrs: Record<string, unknown> = {}, ...children: Child[]): HTMLElement {
@@ -77,23 +80,56 @@ export function groupLetter(name: string): string {
   return GREEK_LETTERS[word] ?? word.slice(0, 1).toUpperCase();
 }
 
-/** The directory's header: the brand, the menu, and who is signed in. */
-export function header(me: Me, current: 'list' | 'me' | 'admin' | 'none') {
-  const link = (key: string, path: string, here: boolean) =>
-    h('a', { href: `${base}${path}`, 'aria-current': here ? 'page' : undefined }, say(key));
+/* The directory's own small icons: line drawings on a 24 by 24 grid, each a list of strokes. */
+const ICONS = {
+  sisters: ['M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5', 'M9 10.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5z', 'M15.5 4.4a3.25 3.25 0 0 1 0 5.8', 'M17 14.3c2.1.5 3.5 2.2 3.5 4.7'],
+  chapter: ['M3.5 9.5 12 4l8.5 5.5z', 'M6.5 10v7', 'M10.2 10v7', 'M13.8 10v7', 'M17.5 10v7', 'M4 20h16'],
+  me: ['M12 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5z', 'M4.5 20c0-3.6 3.3-6 7.5-6s7.5 2.4 7.5 6'],
+  admin: ['M4 7h9', 'M17 7h3', 'M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M4 17h3', 'M11 17h9', 'M9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  out: ['M10 4H6.5A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20H10', 'M15 8l4 4-4 4', 'M19 12H9.5'],
+  phone: ['M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3z', 'M11 18h2'],
+  chat: ['M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z'],
+  mail: ['M4.5 6h15A1.5 1.5 0 0 1 21 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6z', 'M3.5 7.5 12 13l8.5-5.5'],
+  edit: ['M4.5 19.5l1-4L16 5a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L8.5 18.5z', 'M14.5 6.5l3 3'],
+  star: ['M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z'],
+  download: ['M12 4v11', 'M7.5 11 12 15.5 16.5 11', 'M5 19.5h14'],
+  down: ['M6 9.5l6 6 6-6'],
+  right: ['M9.5 6l6 6-6 6'],
+};
+const SVG = 'http://www.w3.org/2000/svg';
+export function icon(name: keyof typeof ICONS): SVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of ICONS[name]) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+/** The directory's header: the brand, the menu, and the way out. On a phone the menu is a tab
+    bar along the bottom (see .dir-nav in eta.css); 'has-tabs' leaves room for it. */
+export function header(me: Me, current: 'list' | 'chapter' | 'me' | 'admin' | 'none') {
+  const link = (key: string, path: string, here: boolean, glyph: keyof typeof ICONS) =>
+    h('a', { href: `${base}${path}`, 'aria-current': here ? 'page' : undefined }, icon(glyph), h('span', {}, say(key)));
   const nav = h(
     'nav',
     { class: 'dir-nav', 'aria-label': say('dir.brand') },
-    link('dir.nav.list', 'directorio/', current === 'list'),
-    link('dir.nav.me', 'directorio/mi-perfil/', current === 'me'),
-    isBoard(me) && link('dir.nav.admin', 'directorio/administrar/', current === 'admin'),
-    h('button', { type: 'button', class: 'link', onclick: signOut }, say('dir.nav.out')),
+    link('dir.nav.list', 'directorio/', current === 'list', 'sisters'),
+    link(me.group_id.startsWith('zona-') ? 'dir.nav.zona' : 'dir.nav.chapter', `directorio/capitulo/?id=${me.group_id}`, current === 'chapter', 'chapter'),
+    link('dir.nav.me', 'directorio/mi-perfil/', current === 'me', 'me'),
+    isBoard(me) && link('dir.nav.admin', 'directorio/administrar/', current === 'admin', 'admin'),
   );
   const bar = document.getElementById('dir-header')!;
   bar.replaceChildren(
     h('a', { class: 'dir-brand', href: `${base}directorio/` }, h('span', { class: 'badge', 'aria-hidden': 'true' }, 'ΗΓΔ'), say('dir.nav.list')),
     nav,
+    h('button', { type: 'button', class: 'dir-out', onclick: signOut }, icon('out'), h('span', {}, say('dir.nav.out'))),
   );
+  document.documentElement.classList.add('has-tabs');
 }
 
 export async function signOut() {
@@ -156,6 +192,10 @@ export function showDate(iso: string) {
 }
 
 export const app = () => document.getElementById('app')!;
+/** Puts a page on screen: whatever parts it has, skipping the ones it doesn't. */
+export function show(...parts: Child[]) {
+  app().replaceChildren(...parts.filter((p): p is Node | string => Boolean(p)));
+}
 
 export function fail(message = say('dir.error')) {
   app().replaceChildren(h('p', { class: 'notice error', role: 'alert' }, message));

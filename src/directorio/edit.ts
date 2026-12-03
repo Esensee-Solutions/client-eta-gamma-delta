@@ -7,6 +7,8 @@ const OWN = ['phone', 'city', 'major', 'grad_year', 'birthday', 'instagram', 'em
 const HIDEABLE = ['phone', 'email', 'city', 'birthday', 'instagram', 'employer'];
 const BOARD = ['first_name', 'last_name', 'email', 'pledge_class', 'position'] as const;
 const TYPES: Record<string, string> = { phone: 'tel', grad_year: 'number', birthday: 'date', email: 'email' };
+/** The fields that take the form's full width where the others sit two to a row. */
+const WIDE = ['employer', 'bio', 'email'];
 
 run(async () => {
   const me = await signedIn();
@@ -31,7 +33,7 @@ run(async () => {
     const hide = HIDEABLE.includes(name) && h('label', { class: 'hide' },
       h('input', { type: 'checkbox', name: `hide-${name}`, checked: hidden.has(name) }),
       say('dir.me.hide'));
-    return h('div', { class: 'field' }, h('label', { for: name }, say(`dir.f.${name}`)), input, hide);
+    return h('div', { class: WIDE.includes(name) ? 'field wide' : 'field' }, h('label', { for: name }, say(`dir.f.${name}`)), input, hide);
   };
 
   const form = h('form', { class: 'card stack', onsubmit: async (e: Event) => {
@@ -47,10 +49,9 @@ run(async () => {
     if (error) return toast(error.message.includes('directiva') ? error.message : say('dir.error'));
     toast(say('dir.me.saved'));
   } },
-    ...OWN.map(field),
-    field('bio'),
+    h('div', { class: 'form-grid' }, ...OWN.map(field), field('bio')),
     h('p', { class: 'muted small' }, say('dir.me.hide.note')),
-    board && h('fieldset', { class: 'stack' }, h('legend', {}, say('dir.me.board')), ...BOARD.map(field)),
+    board && h('fieldset', {}, h('legend', {}, say('dir.me.board')), h('div', { class: 'form-grid' }, ...BOARD.map(field))),
     h('button', { type: 'submit', class: 'button' }, say('dir.me.save')),
   );
 
@@ -100,10 +101,16 @@ run(async () => {
   const all = await groups();
   app().replaceChildren(
     h('a', { class: 'back', href: `${base}directorio/hermana/?id=${id}` }, `← ${s.first_name} ${s.last_name}`),
-    h('h1', {}, otherId ? say('dir.me.other', { name: `${s.first_name} ${s.last_name}` }) : say('dir.me.title')),
-    h('p', { class: 'lead' }, say('dir.me.lead')),
+    h('div', { class: 'page-head' },
+      h('h1', { class: 'page-title' }, otherId ? say('dir.me.other', { name: `${s.first_name} ${s.last_name}` }) : say('dir.me.title')),
+      h('p', { class: 'lead' }, say('dir.me.lead')),
+      !board && h('p', { class: 'pills' },
+        h('span', { class: s.group_id.startsWith('zona-') ? 'pill zona' : 'pill' }, all.find((g) => g.id === s.group_id)?.name ?? ''),
+        s.pledge_class && h('span', { class: 'pill quiet' }, s.pledge_class),
+        s.position && h('span', { class: 'pill cargo' }, s.position),
+      ),
+    ),
     photoBox,
-    !board && h('p', { class: 'muted small' }, `${all.find((g) => g.id === s.group_id)?.name ?? ''}${s.pledge_class ? ` · ${s.pledge_class}` : ''}${s.position ? ` · ${s.position}` : ''}`),
     form,
   );
 });
