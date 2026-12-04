@@ -176,6 +176,12 @@ ${awards
   .map(([email, group_id, year]) => `insert into public.awards (member_id, group_id, year) select id, ${q(group_id)}, ${year} from public.members where email = ${q(email)};`)
   .join('\n')}
 
+-- The lists a board chooses from (Administrar → Archivo): whatever this archive names that
+-- they don't have yet.
+insert into public.titles (kind, label)
+  select kind, min(label) from public.service_history group by kind, lower(label)
+  on conflict do nothing;
+
 -- The demo sign-ins (password ${q(DEMO_PASSWORD)}). Creating them ties each to her row above.
 ${DEMO_USERS.map(
   (u) => `with u as (

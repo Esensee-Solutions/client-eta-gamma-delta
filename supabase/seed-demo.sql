@@ -180,6 +180,12 @@ insert into public.awards (member_id, group_id, year) select id, 'delta', 1969 f
 insert into public.awards (member_id, group_id, year) select id, 'delta', 1975 from public.members where email = 'isabel.ortiz105@example.com';
 insert into public.awards (member_id, group_id, year) select id, 'delta', 1982 from public.members where email = 'daniela.negron106@example.com';
 
+-- The lists a board chooses from (Administrar → Archivo): whatever this archive names that
+-- they don't have yet.
+insert into public.titles (kind, label)
+  select kind, min(label) from public.service_history group by kind, lower(label)
+  on conflict do nothing;
+
 -- The demo sign-ins (password 'eta-demo-1928'). Creating them ties each to her row above.
 with u as (
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,

@@ -1,7 +1,7 @@
 /* /directorio/administrar/: the boards' tools. A chapter or Zona board sees its own sisters; the
    Directiva General sees everyone. The database refuses anything outside a board's reach, so
    this page only offers what it will accept. */
-import { app, avatar, base, db, groupName, groups, h, header, icon, isBoard, isGeneral, photoUrls, plural, run, say, signedIn, toast, type Group, type Me } from './app';
+import { adminTabs, app, avatar, base, db, groupName, groups, h, header, icon, isBoard, isGeneral, photoUrls, plural, run, say, signedIn, toast, type Group, type Me } from './app';
 
 run(async () => {
   const me = await signedIn();
@@ -22,6 +22,7 @@ run(async () => {
       h('h1', { class: 'page-title' }, say('dir.admin.title')),
       h('p', { class: 'lead' }, say('dir.admin.lead', { scope: isGeneral(me) ? say('dir.admin.everything') : mine.map((g) => g.name).join(', ') })),
     ),
+    adminTabs('sisters'),
     h('div', { class: 'admin-tools card' },
       h('div', { class: 'field' }, h('label', { for: 'group' }, say('dir.admin.group')), picker),
       h('button', { type: 'button', class: 'button ghost', onclick: () => exportCsv(me, all) }, icon('download'), say('dir.admin.export'))),

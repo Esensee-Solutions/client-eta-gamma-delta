@@ -392,6 +392,8 @@ a.honor:hover { border-color: var(--gold); transform: translateY(-2px); box-shad
 .honor .year { font: 700 1.6rem/1 var(--serif); color: var(--gold-ink); }
 .honor strong { font: 600 1.14rem/1.15 var(--serif); color: var(--purple-dk); }
 .honor small { font-size: .84rem; color: var(--muted); }
+.award + .award { margin-top: 1.5rem; }
+.award h3 { display: flex; align-items: center; gap: .6rem; margin: 0 0 .7rem; font-size: 1.4rem; color: var(--purple); }
 
 /* A sister's profile */
 .profile { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
@@ -419,7 +421,7 @@ a.honor:hover { border-color: var(--gold); transform: translateY(-2px); box-shad
 .profile .dir-section { margin: 2rem 0 0; }
 
 /* Her trajectory: every position, committee and recognition, oldest first, down one line. A
-   purple dot marks a position, a ring a committee, a gold star a Sorora del Año. */
+   purple dot marks a position, a ring a committee, a gold star a recognition. */
 .section-head .button { align-self: center; }
 .path { list-style: none; margin: 0 0 0 .85rem; padding: 0 0 0 1.45rem; border-left: 2px solid var(--purple-line); display: grid; gap: .65rem; }
 .step { position: relative; min-width: 0; }
@@ -441,8 +443,8 @@ a.honor:hover { border-color: var(--gold); transform: translateY(-2px); box-shad
 .step small a:hover { color: var(--purple); }
 .step-remove { position: absolute; top: .45rem; right: .45rem; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 50%;
   border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
-.step-remove:hover { color: var(--danger); background: #fbeeee; border-color: #ecc9ca; }
-.step-remove .icon { width: 18px; height: 18px; }
+.step-remove:hover, .title-remove:hover { color: var(--danger); background: #fbeeee; border-color: #ecc9ca; }
+.step-remove .icon, .title-remove .icon { width: 18px; height: 18px; }
 @media (min-width: 640px) {
   .step-card { grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: 1.2rem; align-items: baseline; }
   .step .year { grid-row: 1 / span 2; }
@@ -485,6 +487,24 @@ textarea { resize: vertical; }
 .row-more select { flex: 0 1 12rem; width: auto; min-height: 38px; padding: .3rem .6rem; font-size: .9rem; border-radius: 999px; }
 .admin-tools { display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr); align-items: end; margin: 0 0 1.2rem; padding: 1rem 1.1rem; }
 @media (min-width: 640px) { .admin-tools { grid-template-columns: minmax(0, 1fr) auto; } }
+
+/* Administrar's two halves: the sisters a board runs, and what it keeps of the archive. */
+.tabs { display: flex; gap: .4rem; margin: 0 0 1.3rem; }
+.tabs .chip[aria-current='page'] { background: var(--purple); border-color: var(--purple); color: #fff; }
+/* The lists a board chooses from: a card each for positions, committees and recognitions. */
+.title-lists { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); margin-top: 1.1rem; }
+@media (min-width: 860px) { .title-lists { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
+.title-lists h3 { margin: 0 0 .35rem; color: var(--purple-dk); }
+.titles { list-style: none; margin: 0; padding: 0; }
+.titles li { display: flex; align-items: center; gap: .5rem; min-height: 48px; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.titles .what { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.titles .name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.title-remove { flex: none; width: 40px; height: 40px; margin: 0 -.45rem 0 0; display: grid; place-items: center; padding: 0; border-radius: 50%;
+  border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
+.title-add { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-top: 1rem; }
+.title-add .field { flex: 1 1 100%; min-width: 0; }
+.title-add .button { flex: 1 1 100%; }
+.history-form .year { max-width: 12rem; }
 
 .toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); background: var(--purple-xdk); color: #fff; padding: .8rem 1.2rem;
   border-radius: 12px; max-width: min(92vw, 30rem); box-shadow: 0 10px 30px rgb(0 0 0 / .25); z-index: 40; border-left: 4px solid var(--gold);

@@ -222,6 +222,57 @@ test("a sister's trajectory: a board adds and removes only its own chapter's ent
   assert.deepEqual([await count('service_history'), await count('awards')], [service, honors], 'everything this test added is gone');
 });
 
+test("the lists of positions, committees and recognitions: a board keeps its own chapter's, the Directiva General the sorority's, and the fixed names stay", async () => {
+  const count = async (table) => (await rows(general.from(table).select('id'))).length;
+  const [names, honors] = [await count('titles'), await count('awards')];
+  const premio = { kind: 'award', label: 'Premio de Prueba' };
+
+  // Every sister sees the lists; only a board adds to them.
+  assert.ok((await rows(hermana.from('titles').select('id'))).length >= 6, 'a sister sees the lists');
+  assert.deepEqual(await rows(anon.from('titles').select('id')), [], 'the lists without signing in');
+  await fails(hermana.from('titles').insert({ ...premio, group_id: 'beta' }), 'a sister adding to a list');
+
+  // A board adds to its own chapter's list and nobody else's; the sorority's is the Directiva General's.
+  const [betas] = await rows(directiva.from('titles').insert({ ...premio, group_id: 'beta' }).select('id'));
+  assert.ok(betas, "Beta's board adding a recognition of its own");
+  await fails(directiva.from('titles').insert({ kind: 'award', label: 'premio de prueba', group_id: 'beta' }), 'the same name twice');
+  await fails(directiva.from('titles').insert({ ...premio, group_id: 'alpha' }), "Beta's board adding to Alpha's list");
+  await fails(directiva.from('titles').insert({ ...premio, group_id: null }), "Beta's board adding to the sorority's list");
+  await fails(directiva.from('titles').insert({ kind: 'award', label: 'Otro de Prueba', group_id: 'beta', fixed: true }), 'adding a name nobody could remove');
+  const [everyones] = await rows(general.from('titles').insert({ kind: 'position', label: 'Cargo de Prueba', group_id: null }).select('id'));
+  assert.ok(everyones, "the Directiva General adding to the sorority's list");
+  assert.deepEqual(await rows(directiva.from('titles').delete().eq('id', everyones.id).select('id')), [], "Beta's board removing from the sorority's list");
+  assert.deepEqual(await rows(hermana.from('titles').delete().eq('id', betas.id).select('id')), [], 'a sister removing from a list');
+  assert.deepEqual(await rows(directiva.from('titles').update({ label: 'X' }).eq('id', betas.id).select('id')), [], 'renaming a name on a list');
+
+  // The names a chapter's page finds its entries by stay, whoever asks.
+  const [presidenta] = await rows(general.from('titles').select('id').eq('label', 'Presidenta'));
+  assert.deepEqual(await rows(general.from('titles').delete().eq('id', presidenta.id).select('id')), [], 'removing Presidenta from the list');
+
+  // A recognition is kept under its name: the new one sits beside Sorora del Año, the same year.
+  const year = 2024;
+  const [named] = await rows(directiva.from('awards').insert({ member_id: isabelBeta.id, group_id: 'beta', award: premio.label, year }).select('id, award'));
+  assert.equal(named.award, premio.label);
+  const [sorora] = await rows(directiva.from('awards').insert({ member_id: isabelBeta.id, group_id: 'beta', year }).select('id, award'));
+  assert.equal(sorora.award, 'Sorora del Año');
+  await fails(directiva.from('awards').insert({ member_id: isabelBeta.id, group_id: 'beta', award: premio.label, year }), 'the same recognition twice');
+
+  // The Directiva General gives its own, with no chapter or Zona; a board can't.
+  await fails(directiva.from('awards').insert({ member_id: isabelBeta.id, group_id: null, award: premio.label, year }), "Beta's board giving a Directiva General recognition");
+  const [national] = await rows(general.from('awards').insert({ member_id: isabelBeta.id, group_id: null, award: premio.label, year }).select('id'));
+  assert.ok(national, 'the Directiva General giving a recognition of its own');
+  await fails(general.from('awards').insert({ member_id: isabelBeta.id, group_id: null, award: premio.label, year }), 'the same Directiva General recognition twice');
+  assert.deepEqual(await rows(directiva.from('awards').delete().eq('id', national.id).select('id')), [], "Beta's board removing a Directiva General recognition");
+
+  // Taking a name off a list leaves what was already written under it.
+  assert.equal((await rows(directiva.from('titles').delete().eq('id', betas.id).select('id'))).length, 1);
+  assert.equal((await rows(hermana.from('awards').select('id').eq('id', named.id))).length, 1, 'a recognition outlives its name on the list');
+
+  for (const id of [named.id, sorora.id, national.id]) assert.equal((await rows(general.from('awards').delete().eq('id', id).select('id'))).length, 1);
+  assert.equal((await rows(general.from('titles').delete().eq('id', everyones.id).select('id'))).length, 1);
+  assert.deepEqual([await count('titles'), await count('awards')], [names, honors], 'everything this test added is gone');
+});
+
 test("a chapter's own board keeps its history and founding year; nobody else can", async () => {
   const betaBefore = byId(await rows(general.from('groups').select('id, history').eq('id', 'beta')), 'beta').history;
 

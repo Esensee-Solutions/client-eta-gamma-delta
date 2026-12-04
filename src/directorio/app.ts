@@ -37,7 +37,10 @@ export function h(tag: string, attrs: Record<string, unknown> = {}, ...children:
   return el;
 }
 
-export type Group = { id: string; name: string; kind: 'activo' | 'zona'; place: string; sort: number };
+export type Group = { id: string; name: string; kind: 'activo' | 'zona'; place: string; sort: number; founded_year: number | null; history: string | null };
+/** A name on the lists a board chooses from: a position, a committee or a recognition. It is the
+    whole sorority's (group_id null) or one chapter or Zona's own. */
+export type Title = { id: number; kind: 'position' | 'committee' | 'award'; label: string; group_id: string | null; fixed: boolean };
 export type Me = { id: string; first_name: string; last_name: string; group_id: string; boards: (string | null)[] };
 
 /** Who is signed in. Sends anyone who isn't to the sign-in page. */
@@ -72,6 +75,13 @@ export async function groups(): Promise<Group[]> {
   return (groupsCache = data as Group[]);
 }
 export const groupName = (list: Group[], id: string) => list.find((g) => g.id === id)?.name ?? id;
+
+/** The lists, in the order the names were added: the sorority's first, then each chapter's own. */
+export async function titles(): Promise<Title[]> {
+  const { data, error } = await db.from('titles').select('id, kind, label, group_id, fixed').order('id');
+  if (error) throw error;
+  return [...(data as Title[]).filter((t) => t.group_id === null), ...(data as Title[]).filter((t) => t.group_id !== null)];
+}
 
 /** The Greek letter a chapter or Zona is named for, the same badge the public homepage shows. */
 const GREEK_LETTERS: Record<string, string> = { Alpha: 'Α', Beta: 'Β', Gamma: 'Γ', Delta: 'Δ', Epsilon: 'Ε', Kappa: 'Κ', Omega: 'Ω', Tau: 'Τ' };
@@ -132,6 +142,16 @@ export function header(me: Me, current: 'list' | 'chapter' | 'me' | 'admin' | 'n
     h('button', { type: 'button', class: 'dir-out', onclick: signOut }, icon('out'), h('span', {}, say('dir.nav.out'))),
   );
   document.documentElement.classList.add('has-tabs');
+}
+
+/** The two halves of "Administrar": the sisters a board runs, and what it keeps of the archive. */
+export function adminTabs(current: 'sisters' | 'archive') {
+  const tab = (key: string, path: string, here: boolean) =>
+    h('a', { class: 'chip', href: `${base}${path}`, 'aria-current': here ? 'page' : undefined }, say(key));
+  return h('nav', { class: 'tabs', 'aria-label': say('dir.admin.title') },
+    tab('dir.admin.tab.sisters', 'directorio/administrar/', current === 'sisters'),
+    tab('dir.admin.tab.archive', 'directorio/administrar/archivo/', current === 'archive'),
+  );
 }
 
 export async function signOut() {

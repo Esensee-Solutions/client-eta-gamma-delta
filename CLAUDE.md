@@ -93,7 +93,9 @@ Nothing about any sister is ever in a built file.
   `supabase/migrations/`. A sister sees everyone minus what others hid, and edits her own
   profile. A chapter or Zona board runs its own sisters, names its next board, and keeps its
   own Archivo Histórico: from any sister's profile it adds and removes the positions, committees
-  and Sorora del Año she earned there. The Directiva General runs everything. Someone signed in who isn't in `members` sees nothing.
+  and recognitions she earned there, and under Administrar → Archivo it keeps its own lists of
+  those names and its chapter or Zona's history. The Directiva General runs everything and keeps
+  the lists the whole sorority shares. Someone signed in who isn't in `members` sees nothing.
 - **`npm test` must pass before any change to the database or the directory ships.** It signs
   in as each demo role and checks each one sees and changes only what she should. Add a test
   with every new rule. Also check Supabase's security advisor after any database change.
@@ -101,6 +103,9 @@ Nothing about any sister is ever in a built file.
   publishable key only.
 - Sister data reaches the page with `textContent` (`h()` in `src/directorio/app.ts`), never as HTML.
 - Copy for the directory is the `dir.*` keys in `src/content/site.ts`.
+- The names a board picks from are the `titles` table, kept under Administrar → Archivo: add
+  and remove only, and removing a name leaves what sisters already hold. Presidenta, Miembro
+  Residente and Sorora del Año are fixed, because a chapter's page finds them by name.
 
 ### Demo only, to remove before real sisters are added
 
