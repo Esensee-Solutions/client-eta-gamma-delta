@@ -91,8 +91,9 @@ Nothing about any sister is ever in a built file.
 
 - **Who sees and changes what is decided in the database**, never only in the pages:
   `supabase/migrations/`. A sister sees everyone minus what others hid, and edits her own
-  profile. A chapter or Zona board runs its own sisters and names its next board. The Directiva
-  General runs everything. Someone signed in who isn't in `members` sees nothing.
+  profile. A chapter or Zona board runs its own sisters, names its next board, and keeps its
+  own Archivo Histórico: from any sister's profile it adds and removes the positions, committees
+  and Sorora del Año she earned there. The Directiva General runs everything. Someone signed in who isn't in `members` sees nothing.
 - **`npm test` must pass before any change to the database or the directory ships.** It signs
   in as each demo role and checks each one sees and changes only what she should. Add a test
   with every new rule. Also check Supabase's security advisor after any database change.

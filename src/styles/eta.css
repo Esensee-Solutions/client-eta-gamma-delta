@@ -276,9 +276,6 @@ footer { text-align: center; padding: 1.5rem 1rem 2.5rem; color: var(--muted); f
 .sub { display: flex; align-items: center; gap: .7rem; margin: 0 0 .65rem; font: 600 .74rem/1.2 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--gold-ink); }
 .sub::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--purple-line), transparent); }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.05rem 1.2rem 1.15rem; box-shadow: 0 1px 2px rgb(42 15 79 / .04); }
-.panel h3 { font-size: 1.25rem; margin-bottom: .9rem; }
-.panel .timeline li:last-child { padding-bottom: .2rem; }
-.panel .timeline li::before { box-shadow: 0 0 0 4px var(--card); }
 .duo { display: grid; gap: 1rem 1.6rem; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 720px) { .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 .dir-main > .duo { margin: 2.4rem 0; row-gap: 2.4rem; }
@@ -420,8 +417,45 @@ a.honor:hover { border-color: var(--gold); transform: translateY(-2px); box-shad
 .fact dt { color: var(--muted); font: 600 .74rem var(--sans); letter-spacing: .1em; text-transform: uppercase; margin-bottom: .15rem; }
 .fact dd { margin: 0; overflow-wrap: anywhere; font-size: 1.02rem; }
 .profile .dir-section { margin: 2rem 0 0; }
-.recognitions { margin-top: 1.3rem; }
-.recognitions h3 { font-size: 1.25rem; margin-bottom: .7rem; }
+
+/* Her trajectory: every position, committee and recognition, oldest first, down one line. A
+   purple dot marks a position, a ring a committee, a gold star a Sorora del Año. */
+.section-head .button { align-self: center; }
+.path { list-style: none; margin: 0 0 0 .85rem; padding: 0 0 0 1.45rem; border-left: 2px solid var(--purple-line); display: grid; gap: .65rem; }
+.step { position: relative; min-width: 0; }
+.step::before { content: ''; position: absolute; left: calc(-1.45rem - 7px); top: 1.3rem; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--purple); box-shadow: 0 0 0 4px var(--card); }
+.step.committee::before { background: var(--card); border: 2.5px solid var(--purple); }
+.step.award::before { display: none; }
+.step .node { position: absolute; left: calc(-1.45rem - 14px); top: .8rem; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--purple-xdk); background: linear-gradient(160deg, #f0d98a, var(--gold)); box-shadow: 0 0 0 4px var(--card); }
+.step .node .icon { width: 15px; height: 15px; fill: currentColor; stroke-width: 1.2; }
+.step-card { position: relative; display: grid; gap: .2rem; min-width: 0; padding: .85rem 1rem .9rem; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.step-card.mine { padding-right: 3.3rem; }
+.step.award .step-card { background: linear-gradient(150deg, #fffdf6, var(--gold-lt)); border-color: #ead9a0; }
+.step .year { font: 700 1.45rem/1 var(--serif); color: var(--purple); white-space: nowrap; }
+.step.award .year { color: var(--gold-ink); }
+.step strong { font: 600 1.2rem/1.15 var(--serif); color: var(--purple-dk); overflow-wrap: anywhere; }
+.step small { font-size: .86rem; color: var(--muted); }
+.step small a { color: inherit; font-weight: 600; }
+.step small a:hover { color: var(--purple); }
+.step-remove { position: absolute; top: .45rem; right: .45rem; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 50%;
+  border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; transition: color .15s, background .15s, border-color .15s; }
+.step-remove:hover { color: var(--danger); background: #fbeeee; border-color: #ecc9ca; }
+.step-remove .icon { width: 18px; height: 18px; }
+@media (min-width: 640px) {
+  .step-card { grid-template-columns: 9.5rem minmax(0, 1fr); column-gap: 1.2rem; align-items: baseline; }
+  .step .year { grid-row: 1 / span 2; }
+}
+/* The board's form for adding to it, in the same gold box as the other board-only fields. */
+.path-form { margin: 0 0 1.2rem; }
+.path-form[hidden] { display: none; }
+.path-form .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.path-form .form-grid .wide { grid-column: 1 / -1; }
+.path-form .actions { margin-bottom: 0; }
+.path-form legend + * { margin-top: 0; }
+.path-form .hint { margin: .45rem 0 0; font-size: .88rem; color: var(--muted); }
+.keep { margin: 1.6rem 0 0; }
 
 /* Forms: her own profile, and adding a sister */
 .form-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }

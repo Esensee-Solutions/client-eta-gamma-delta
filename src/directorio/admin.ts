@@ -53,6 +53,7 @@ run(async () => {
       // What a board does every day stays on the row; what it does rarely (and can't take
       // back as easily) waits behind "Más".
       const more = h('div', { class: 'row-more', id: `more-${p.id}`, hidden: true },
+        h('a', { class: 'button small ghost', href: `${base}directorio/hermana/?id=${p.id}#trayectoria` }, say('dir.profile.trajectory')),
         move,
         h('button', { type: 'button', class: 'button small ghost', onclick: async () => {
           const { error } = boardId

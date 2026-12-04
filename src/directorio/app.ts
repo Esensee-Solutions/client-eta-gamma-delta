@@ -95,6 +95,8 @@ const ICONS = {
   download: ['M12 4v11', 'M7.5 11 12 15.5 16.5 11', 'M5 19.5h14'],
   down: ['M6 9.5l6 6 6-6'],
   right: ['M9.5 6l6 6-6 6'],
+  plus: ['M12 5.5v13', 'M5.5 12h13'],
+  close: ['M7 7l10 10', 'M17 7 7 17'],
 };
 const SVG = 'http://www.w3.org/2000/svg';
 export function icon(name: keyof typeof ICONS): SVGElement {
@@ -180,10 +182,10 @@ export function showPhone(p: string) {
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p;
 }
 
-/** A service_history or award's year, or year span: '2018–2019', or '2018–presente' while it's
-    still going (ended is null). */
+/** A service_history entry's years: '2018–2019', '2018–presente' while it's still going (ended
+    is null), or just '2018' when it started and ended the same year. */
 export function yearRange(started: number, ended: number | null) {
-  return `${started}–${ended ?? say('dir.year.present')}`;
+  return ended === started ? String(started) : `${started}–${ended ?? say('dir.year.present')}`;
 }
 
 export function showDate(iso: string) {

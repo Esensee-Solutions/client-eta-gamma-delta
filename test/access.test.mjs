@@ -184,6 +184,44 @@ test('every sister sees the Archivo Histórico; only the board of an entry\'s gr
   await fails(directiva.from('awards').insert({ member_id: patriciaAlpha.id, group_id: 'alpha', year: 2024 }), "Beta's board naming Alpha's Sorora del Año");
 });
 
+test("a sister's trajectory: a board adds and removes only its own chapter's entries; the Directiva General's are its own", async () => {
+  const count = async (table) => (await rows(general.from(table).select('id'))).length;
+  const [service, honors] = [await count('service_history'), await count('awards')];
+  const vice = { kind: 'position', label: 'Vicepresidenta', started: 2024, ended: 2025 };
+
+  // What a sister did in Beta is Beta's board's to record, wherever she is today.
+  const [served] = await rows(directiva.from('service_history').insert({ member_id: patriciaAlpha.id, group_id: 'beta', ...vice }).select('id'));
+  assert.ok(served, "Beta's board recording a term served in Beta");
+  assert.deepEqual(await rows(hermana.from('service_history').delete().eq('id', served.id).select('id')), [], 'a sister removing an entry');
+  await fails(directiva.from('service_history').insert({ member_id: patriciaAlpha.id, group_id: 'beta', ...vice }), 'the same entry twice');
+  await fails(directiva.from('service_history').insert({ member_id: isabelBeta.id, group_id: 'beta', ...vice, started: 2025, ended: 2024 }), 'a term that ends before it starts');
+  assert.equal((await rows(directiva.from('service_history').delete().eq('id', served.id).select('id'))).length, 1);
+
+  // Another chapter's entries stay as they are.
+  const [alphas] = await rows(general.from('service_history').select('id').eq('group_id', 'alpha').limit(1));
+  assert.deepEqual(await rows(directiva.from('service_history').delete().eq('id', alphas.id).select('id')), [], "Beta's board removing Alpha's entry");
+  assert.deepEqual(await rows(directiva.from('service_history').update({ label: 'X' }).eq('id', alphas.id).select('id')), [], "Beta's board rewriting Alpha's entry");
+
+  // A position on the Directiva General (no chapter or Zona) is the Directiva General's alone.
+  await fails(directiva.from('service_history').insert({ member_id: isabelBeta.id, group_id: null, ...vice }), "Beta's board naming a Directiva General position");
+  const [national] = await rows(general.from('service_history').insert({ member_id: isabelBeta.id, group_id: null, ...vice }).select('id'));
+  assert.deepEqual(await rows(directiva.from('service_history').delete().eq('id', national.id).select('id')), [], "Beta's board removing a Directiva General position");
+  await fails(general.from('service_history').insert({ member_id: isabelBeta.id, group_id: null, ...vice }), 'the same Directiva General position twice');
+  assert.equal((await rows(general.from('service_history').delete().eq('id', national.id).select('id'))).length, 1);
+
+  // Sorora del Año: named by the chapter's own board, once per sister and year.
+  await fails(hermana.from('awards').insert({ member_id: camila.id, group_id: 'beta', year: 2024 }), 'a sister naming herself Sorora del Año');
+  const [honor] = await rows(directiva.from('awards').insert({ member_id: isabelBeta.id, group_id: 'beta', year: 2024 }).select('id'));
+  assert.ok(honor, "Beta's board naming Beta's Sorora del Año");
+  await fails(general.from('awards').insert({ member_id: isabelBeta.id, group_id: 'beta', year: 2024 }), 'the same Sorora del Año twice');
+  assert.deepEqual(await rows(hermana.from('awards').delete().eq('id', honor.id).select('id')), [], 'a sister removing a Sorora del Año');
+  assert.equal((await rows(directiva.from('awards').delete().eq('id', honor.id).select('id'))).length, 1);
+  const [alphaHonor] = await rows(general.from('awards').select('id').eq('group_id', 'alpha').limit(1));
+  assert.deepEqual(await rows(directiva.from('awards').delete().eq('id', alphaHonor.id).select('id')), [], "Beta's board removing Alpha's Sorora del Año");
+
+  assert.deepEqual([await count('service_history'), await count('awards')], [service, honors], 'everything this test added is gone');
+});
+
 test("a chapter's own board keeps its history and founding year; nobody else can", async () => {
   const betaBefore = byId(await rows(general.from('groups').select('id, history').eq('id', 'beta')), 'beta').history;
 

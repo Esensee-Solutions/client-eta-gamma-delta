@@ -1,5 +1,19 @@
-/* /directorio/hermana/?id=…: one page that fills itself in with whichever sister was chosen. */
-import { app, avatar, base, db, groupName, groups, h, header, icon, photoUrls, run, say, showDate, showPhone, signedIn, yearRange } from './app';
+/* /directorio/hermana/?id=…: one page that fills itself in with whichever sister was chosen.
+   Her trajectory (every position, committee and Sorora del Año) runs down one line. A board also
+   sees the tools to add to it, and to remove the entries of the chapters or Zonas it runs. The
+   database refuses anything else, so this page only offers what it will accept. */
+import { app, avatar, base, db, groupName, groups, h, header, icon, isBoard, isGeneral, photoUrls, run, say, showDate, showPhone, signedIn, toast, yearRange, type Group, type Me } from './app';
+
+/** The positions every chapter and Zona has, by the names the Archivo Histórico keeps them
+    under: a chapter's page finds its past presidents and resident members by these. */
+const POSITIONS = ['Presidenta', 'Vicepresidenta', 'Secretaria', 'Tesorera', 'Miembro Residente'];
+/** "Where", for a position on the Directiva General: it has no chapter or Zona. */
+const GENERAL = '*';
+
+type Step = {
+  table: 'service_history' | 'awards'; id: string; kind: 'position' | 'committee' | 'award';
+  title: string; group_id: string | null; from: number; to: number | null;
+};
 
 run(async () => {
   const me = await signedIn();
@@ -11,38 +25,8 @@ run(async () => {
   const back = h('a', { class: 'back', href: `${base}directorio/` }, say('dir.profile.back'));
   if (!s) return app().replaceChildren(back, h('p', { class: 'notice' }, say('dir.profile.notfound')));
 
-  const [{ data: service, error: serviceErr }, { data: honors, error: honorsErr }] = await Promise.all([
-    db.from('service_history').select('group_id, kind, label, started, ended').eq('member_id', id).order('started'),
-    db.from('awards').select('group_id, year').eq('member_id', id).order('year'),
-  ]);
-  if (serviceErr) throw serviceErr;
-  if (honorsErr) throw honorsErr;
-  const where = (groupId: string | null) => (groupId ? groupName(all, groupId) : say('dir.generalboard'));
   const chapterPage = (groupId: string) => `${base}directorio/capitulo/?id=${groupId}`;
-  const serviceList = (kind: string) => {
-    const rows = (service ?? []).filter((r) => r.kind === kind);
-    return rows.length
-      ? h('ol', { class: 'timeline' }, ...rows.map((r) => h('li', {}, h('span', { class: 'year' }, yearRange(r.started, r.ended)), h('span', {}, `${r.label}, ${where(r.group_id)}`))))
-      : null;
-  };
-  const positions = serviceList('position');
-  const committees = serviceList('committee');
-  const honorList = (honors ?? []).length
-    ? h('ul', { class: 'honors' }, ...(honors ?? []).map((r) =>
-        h('li', {}, h('div', { class: 'honor' },
-          icon('star'),
-          h('span', { class: 'txt' }, h('span', { class: 'year' }, String(r.year)), h('strong', {}, say('dir.capitulo.awards')), h('small', {}, where(r.group_id))),
-        ))))
-    : null;
-  const served = [
-    positions && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.positions')), positions),
-    committees && h('div', { class: 'panel' }, h('h3', {}, say('dir.profile.committees')), committees),
-  ].filter(Boolean) as HTMLElement[];
-  const trajectory = (served.length > 0 || honorList) && h('div', { class: 'dir-section' },
-    h('h2', {}, say('dir.profile.trajectory')),
-    served.length > 0 && h('div', { class: served.length > 1 && 'duo' }, ...served),
-    honorList && h('div', { class: 'recognitions' }, h('h3', {}, say('dir.profile.awards')), honorList),
-  );
+  const path = await trajectory(me, all, s);
 
   const photo = (await photoUrls([s])).get(s.id);
   document.title = `${s.first_name} ${s.last_name} | Eta Gamma Delta`;
@@ -89,8 +73,169 @@ run(async () => {
       s.bio && h('p', { class: 'bio' }, s.bio),
       h('dl', { class: 'facts' }, ...facts),
       someHidden && h('p', { class: 'muted small' }, say('dir.profile.hidden')),
-      trajectory,
+      path,
       ),
     ),
   );
+  // A board arrives from "Administrar" already pointed at her trajectory.
+  if (location.hash === `#${path.id}`) path.scrollIntoView();
 });
+
+/** Her trajectory: every position, committee and Sorora del Año, oldest first, down one line.
+    Returns the section, already drawn; it redraws itself after a board adds or removes an entry. */
+async function trajectory(me: Me, all: Group[], s: Record<string, any>): Promise<HTMLElement> {
+  const section = h('section', { class: 'dir-section', id: 'trayectoria' });
+  const board = isBoard(me);
+  // An entry belongs to the chapter or Zona she earned it in (none: the Directiva General), and
+  // only that one's board, or the Directiva General, keeps it.
+  const keeps = (groupId: string | null) => isGeneral(me) || (groupId !== null && me.boards.includes(groupId));
+  const where = (groupId: string | null) => (groupId ? groupName(all, groupId) : say('dir.generalboard'));
+
+  const remove = async (step: Step, what: string) => {
+    if (!confirm(say('dir.path.remove.confirm', { what }))) return;
+    const { data: gone, error } = await db.from(step.table).delete().eq('id', step.id).select('id');
+    if (error || !gone?.length) return toast(say('dir.error'));
+    toast(say('dir.path.removed'));
+    await draw();
+    tools?.open.focus();
+  };
+
+  const stepItem = (step: Step) => {
+    const years = step.kind === 'award' ? String(step.from) : yearRange(step.from, step.to);
+    const mine = keeps(step.group_id);
+    return h('li', { class: `step ${step.kind}` },
+      step.kind === 'award' && h('span', { class: 'node', 'aria-hidden': 'true' }, icon('star')),
+      h('div', { class: mine ? 'step-card mine' : 'step-card' },
+        h('span', { class: 'year' }, years),
+        h('strong', {}, step.title),
+        h('small', {}, `${say(`dir.profile.kind.${step.kind}`)} · `,
+          step.group_id ? h('a', { href: `${base}directorio/capitulo/?id=${step.group_id}` }, where(step.group_id)) : where(null)),
+        mine && h('button', { type: 'button', class: 'step-remove', title: say('dir.path.remove'), 'aria-label': `${say('dir.path.remove')}: ${step.title}, ${years}`,
+          onclick: () => remove(step, `${step.title}, ${years}`).catch(() => toast(say('dir.error'))) }, icon('close')),
+      ),
+    );
+  };
+
+  const tools = board ? addTools(me, all, s, () => draw()) : null;
+
+  async function draw() {
+    const [{ data: service, error: serviceErr }, { data: honors, error: honorsErr }] = await Promise.all([
+      db.from('service_history').select('id, group_id, kind, label, started, ended').eq('member_id', s.id),
+      db.from('awards').select('id, group_id, year').eq('member_id', s.id),
+    ]);
+    if (serviceErr) throw serviceErr;
+    if (honorsErr) throw honorsErr;
+    const steps: Step[] = [
+      ...(service ?? []).map((r): Step => ({ table: 'service_history', id: r.id, kind: r.kind, title: r.label, group_id: r.group_id, from: r.started, to: r.ended })),
+      ...(honors ?? []).map((r): Step => ({ table: 'awards', id: r.id, kind: 'award', title: say('dir.capitulo.awards'), group_id: r.group_id, from: r.year, to: r.year })),
+    ].sort((a, b) => a.from - b.from || (a.to ?? Infinity) - (b.to ?? Infinity) || a.title.localeCompare(b.title));
+
+    const parts = [
+      h('div', { class: 'section-head' }, h('h2', {}, say('dir.profile.trajectory')), tools?.open),
+      tools?.form,
+      steps.length
+        ? h('ol', { class: 'path' }, ...steps.map(stepItem))
+        : h('p', { class: 'muted small' }, say('dir.path.none')),
+    ];
+    section.replaceChildren(...parts.filter((p): p is HTMLElement => Boolean(p)));
+    // With nothing in it yet, only a board (who can start it) sees the section.
+    section.hidden = !board && steps.length === 0;
+  }
+  await draw();
+  return section;
+}
+
+/** What a board uses to add to her trajectory: the button that opens the form, and the form. */
+function addTools(me: Me, all: Group[], s: Record<string, any>, added: () => Promise<void>) {
+  const mine = all.filter((g) => isGeneral(me) || me.boards.includes(g.id));
+
+  // One list: the usual positions by name, then anything else she names, then Sorora del Año.
+  const what = h('select', { id: 'path-what' },
+    ...POSITIONS.map((p) => h('option', { value: `position:${p}` }, p)),
+    h('option', { value: 'position:' }, say('dir.path.other')),
+    h('option', { value: 'committee:' }, say('dir.path.committee')),
+    h('option', { value: 'award:' }, say('dir.capitulo.awards')),
+  ) as HTMLSelectElement;
+  const name = h('input', { id: 'path-name', type: 'text', maxlength: 120, autocomplete: 'off' }) as HTMLInputElement;
+  const nameLabel = h('label', { for: 'path-name' });
+  const nameField = h('div', { class: 'field wide' }, nameLabel, name);
+  // The Directiva General's own positions have no chapter or Zona; only it can record them.
+  const general = isGeneral(me) && (h('option', { value: GENERAL }, say('dir.generalboard')) as HTMLOptionElement);
+  // A board that keeps one chapter or Zona has nothing to choose. One that keeps several says
+  // where each time, so an entry never lands in the wrong archive by default.
+  const choose = mine.length + (general ? 1 : 0) > 1 && h('option', { value: '' }, say('dir.path.where.pick'));
+  const group = h('select', { id: 'path-group', required: true }, choose, ...mine.map((g) => h('option', { value: g.id }, g.name)), general) as HTMLSelectElement;
+  const year = (id: string) => h('input', { id, type: 'number', inputmode: 'numeric', min: 1928, max: 2100 }) as HTMLInputElement;
+  const from = year('path-from');
+  const to = year('path-to');
+  from.required = true;
+  const fromLabel = h('label', { for: 'path-from' });
+  const toField = h('div', { class: 'field' }, h('label', { for: 'path-to' }, say('dir.path.to')), to);
+  const toNote = h('p', { class: 'hint' }, say('dir.path.to.note'));
+  const save = h('button', { type: 'submit', class: 'button' }, say('dir.path.add')) as HTMLButtonElement;
+
+  const kindOf = () => what.value.slice(0, what.value.indexOf(':'));
+  // Shows only the fields the chosen entry has: a name when it isn't one of the usual
+  // positions, and one year instead of two for a Sorora del Año.
+  const sync = () => {
+    const kind = kindOf();
+    const named = what.value.endsWith(':') && kind !== 'award';
+    nameField.hidden = !named;
+    name.required = named;
+    nameLabel.textContent = say(kind === 'committee' ? 'dir.path.name.committee' : 'dir.path.name.position');
+    fromLabel.textContent = say(kind === 'award' ? 'dir.path.year' : 'dir.path.from');
+    toField.hidden = toNote.hidden = kind === 'award';
+    if (general) {
+      general.disabled = kind === 'award';
+      if (general.disabled && group.value === GENERAL) group.value = '';
+    }
+  };
+  what.addEventListener('change', sync);
+
+  const form = h('form', { class: 'path-form', id: 'path-form', hidden: true, onsubmit: async (e: Event) => {
+    e.preventDefault();
+    const kind = kindOf();
+    const label = what.value.slice(kind.length + 1) || name.value.trim();
+    const started = Number(from.value);
+    const ended = kind === 'award' || !to.value ? null : Number(to.value);
+    if (ended !== null && ended < started) return toast(say('dir.path.years'));
+    save.disabled = true;
+    const { error } = kind === 'award'
+      ? await db.from('awards').insert({ member_id: s.id, group_id: group.value, year: started })
+      : await db.from('service_history').insert({ member_id: s.id, group_id: group.value === GENERAL ? null : group.value, kind, label, started, ended });
+    save.disabled = false;
+    // 23505: she already has that entry. 23514: the years don't add up.
+    if (error) return toast(say(error.code === '23505' ? 'dir.path.exists' : error.code === '23514' ? 'dir.path.years' : 'dir.error'));
+    toast(say('dir.path.added'));
+    name.value = from.value = to.value = '';
+    await added().catch(() => toast(say('dir.error')));
+    toggle(false);
+  } },
+    h('fieldset', { class: 'stack' },
+      h('legend', {}, say('dir.path.legend')),
+      h('p', { class: 'muted small' }, say('dir.path.note')),
+      h('div', { class: 'form-grid' },
+        h('div', { class: 'field wide' }, h('label', { for: 'path-what' }, say('dir.path.what')), what),
+        nameField,
+        h('div', { class: 'field wide' }, h('label', { for: 'path-group' }, say('dir.path.where')), group),
+        h('div', { class: 'field' }, fromLabel, from),
+        toField,
+      ),
+      toNote,
+      h('div', { class: 'actions' },
+        save,
+        h('button', { type: 'button', class: 'button ghost', onclick: () => toggle(false) }, say('dir.path.cancel')),
+      ),
+    ),
+  ) as HTMLFormElement;
+
+  const open = h('button', { type: 'button', class: 'button small ghost', 'aria-expanded': 'false', 'aria-controls': form.id,
+    onclick: () => toggle(form.hidden) }, icon('plus'), say('dir.path.add'));
+  function toggle(show: boolean) {
+    form.hidden = !show;
+    open.setAttribute('aria-expanded', String(show));
+    (show ? what : open).focus();
+  }
+  sync();
+  return { open, form };
+}

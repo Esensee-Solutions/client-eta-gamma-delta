@@ -3,7 +3,7 @@
    span she pledged in), past presidents, past resident members and Sorora del Año. Names come
    from directory(), the same call every other page uses, so a sister sees every name here
    regardless of whose board she's on. */
-import { app, avatar, base, db, groupLetter, h, header, icon, photoUrls, plural, run, say, show, signedIn, yearRange } from './app';
+import { app, avatar, base, db, groupLetter, h, header, icon, isGeneral, photoUrls, plural, run, say, show, signedIn, yearRange } from './app';
 
 type Sister = {
   id: string; first_name: string; last_name: string; group_id: string; position: string | null;
@@ -162,5 +162,7 @@ run(async () => {
     el('presidentas') && el('residentes') ? h('div', { class: 'duo' }, el('presidentas'), el('residentes')) : (el('presidentas') ?? el('residentes')),
     el('sorora'),
     !archive && h('p', { class: 'notice' }, say('dir.capitulo.archive.none', { name: group.name })),
+    // Its own board (and the Directiva General) keeps this archive, from each sister's profile.
+    (isGeneral(me) || me.boards.includes(group.id)) && h('p', { class: 'muted small keep' }, say('dir.capitulo.keep')),
   );
 });
