@@ -99,6 +99,10 @@ Nothing about any sister is ever in a built file.
 - **`npm test` must pass before any change to the database or the directory ships.** It signs
   in as each demo role and checks each one sees and changes only what she should. Add a test
   with every new rule. Also check Supabase's security advisor after any database change.
+- **An account exists only for a sister.** Supabase emails a sign-in link to any address that
+  has an account, so the database keeps accounts to sisters: it refuses a new one unless a board
+  already added that email, and removes a sister's account when she is removed
+  (`supabase/migrations/…_cuentas.sql`). Nobody signs herself up.
 - **Never put a secret key in the site.** `src/directorio/config.ts` holds the public URL and
   publishable key only.
 - Sister data reaches the page with `textContent` (`h()` in `src/directorio/app.ts`), never as HTML.
@@ -124,5 +128,10 @@ Nothing about any sister is ever in a built file.
   password); the real directory moves to GoHighLevel's LC Email SMTP (a dedicated sending domain
   in GHL, its SMTP credentials pasted into Supabase), and the real domain goes into Supabase's
   Site URL and Redirect URLs. Changing sender is a Supabase setting, not code.
+- In Supabase, turn off **Allow new users to sign up** (Authentication → Sign In / Providers):
+  an invitation is then the only way to get an account. It is still on in the demo. The
+  database already refuses an account for an email that isn't in `members`; the setting also
+  stops someone registering a sister's email, with a password of their own, before her board
+  invites her.
 - The design from the brief, and loading the Eta's real list. (Photos are built: private
   bucket `fotos`, one `<member id>.jpg` each, rules in `supabase/migrations/…_fotos.sql`.)

@@ -15,3 +15,7 @@ will use GoHighLevel's LC Email (a dedicated sending domain in GHL, then its SMT
 The invitation is sent by the `invitar` function (`supabase/functions/invitar/`), which checks the
 board may invite her first. Links come back to the site only if its address is in
 **Authentication → URL Configuration → Redirect URLs**.
+
+A sign-in link only goes to a sister. Supabase sends one to any address that has an account, so
+the database keeps accounts to sisters in the directory (`supabase/migrations/…_cuentas.sql`):
+an email nobody added gets no account, and a sister's account goes when she is removed.
