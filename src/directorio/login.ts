@@ -16,7 +16,8 @@ run(async () => {
         e.preventDefault();
         const { error } = await db.auth.signInWithOtp({
           email: email.value.trim(),
-          // Only sisters a board already added can sign in; nobody signs herself up.
+          // A link goes only to a sister who has an account, and the database keeps accounts
+          // to sisters in the directory (…_cuentas.sql). This asks for a link, never an account.
           options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}${base}directorio/` },
         });
         sent.textContent = !error

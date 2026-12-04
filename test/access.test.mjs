@@ -207,6 +207,20 @@ test('only her board or the Directiva General may send a sister her invitation',
   await fails(anon.rpc('can_invite', { p_member: isabelBeta.id }), 'asking without signing in');
 });
 
+test('nobody signs herself up: an email that is not in the directory gets no account and no link', async () => {
+  const stranger = `nadie-${Date.now()}@example.com`;
+  const refused = ({ data, error }, what) => {
+    assert.ok(error, `${what} should have been refused`);
+    assert.notEqual(error.status, 429, `${what} was only held back for asking too often: run the tests again in a minute`);
+    assert.equal(data.user, null);
+  };
+  // What the sign-in page asks for: a link, never a new account.
+  refused(await client().auth.signInWithOtp({ email: stranger, options: { shouldCreateUser: false } }), 'a link for an email with no account');
+  // What anyone can ask Supabase for with the site's public key. The database refuses the account.
+  refused(await client().auth.signInWithOtp({ email: stranger }), 'a link that makes the account on the way');
+  refused(await client().auth.signUp({ email: stranger, password: DEMO_PASSWORD }), 'signing up with a password');
+});
+
 function byId(list, id) {
   return list.find((m) => m.id === id);
 }
