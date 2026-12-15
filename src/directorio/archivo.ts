@@ -1,8 +1,9 @@
-/* /directorio/administrar/archivo/: what a board keeps of the Archivo Histórico besides each
-   sister's trajectory. The lists it chooses from when it adds to one (positions, committees and
-   recognitions), and its chapter or Zona's own history. The database refuses anything outside a
-   board's reach, so this page only offers what it will accept. */
-import { adminTabs, app, base, db, groupName, groups, h, header, icon, isBoard, isGeneral, run, say, signedIn, titles, toast, type Group, type Title } from './app';
+/* /directorio/administrar/archivo/: the Archivo Histórico besides each sorora's trajectory. The
+   lists the archive chooses from when it adds to one (positions, committees and recognitions),
+   kept by the Directiva General and its Encargada del Archivo, and each chapter or Zona's history,
+   which its own board keeps too. The database refuses anything outside the caller's reach, so this
+   page only offers what it will accept. */
+import { adminTabs, base, db, groupName, groups, h, header, icon, isBoard, isZona, keepsArchive, run, say, show, signedIn, titles, toast, type Group, type Title } from './app';
 
 const KINDS: Title['kind'][] = ['position', 'committee', 'award'];
 /** "For", when a name is the whole sorority's. */
@@ -11,12 +12,11 @@ const EVERYONE = '*';
 run(async () => {
   const me = await signedIn();
   header(me, 'admin');
-  if (!isBoard(me)) return location.replace(`${base}directorio/`);
+  if (!isBoard(me) && !me.archive) return location.replace(`${base}directorio/`);
   const all = await groups();
-  const general = isGeneral(me);
-  const mine: Group[] = general ? all : all.filter((g) => me.boards.includes(g.id));
-  // A board keeps its own chapter or Zona's names; the sorority's are the Directiva General's.
-  const keeps = (t: Title) => general || (t.group_id !== null && me.boards.includes(t.group_id));
+  const archive = keepsArchive(me);
+  // The histories this caller keeps: every chapter's and Zona's for the archive, else her board's own.
+  const mine: Group[] = archive ? all : all.filter((g) => me.boards.includes(g.id));
 
   let shown: Title[] = [];
   const holders = new Map(KINDS.map((kind) => [kind, h('div', {})]));
@@ -34,17 +34,17 @@ run(async () => {
     h('li', {},
       h('span', { class: 'what' },
         h('span', { class: 'name' }, t.label),
-        h('span', { class: !t.group_id ? 'pill quiet' : t.group_id.startsWith('zona-') ? 'pill zona' : 'pill' }, t.group_id ? groupName(all, t.group_id) : say('dir.titles.everyone')),
+        h('span', { class: !t.group_id ? 'pill quiet' : isZona(t.group_id) ? 'pill zona' : 'pill' }, t.group_id ? groupName(all, t.group_id) : say('dir.titles.everyone')),
         // A chapter's page finds its past presidents, resident members and Sorora del Año by name.
         t.fixed && h('span', { class: 'pill quiet' }, say('dir.titles.fixed')),
       ),
-      !t.fixed && keeps(t) && h('button', { type: 'button', class: 'title-remove', title: say('dir.titles.remove'), 'aria-label': `${say('dir.titles.remove')}: ${t.label}`,
+      !t.fixed && archive && h('button', { type: 'button', class: 'title-remove', title: say('dir.titles.remove'), 'aria-label': `${say('dir.titles.remove')}: ${t.label}`,
             onclick: () => remove(t).catch(() => toast(say('dir.error'))) }, icon('close')),
     );
 
   async function draw() {
-    // Another chapter's own names are none of this board's business.
-    shown = (await titles()).filter((t) => t.group_id === null || keeps(t));
+    // A board sees the sorority's names and its own chapter's; the archive sees them all.
+    shown = (await titles()).filter((t) => archive || t.group_id === null || me.boards.includes(t.group_id));
     for (const kind of KINDS) {
       const items = shown.filter((t) => t.kind === kind);
       holders.get(kind)!.replaceChildren(
@@ -55,11 +55,10 @@ run(async () => {
 
   const addForm = (kind: Title['kind']) => {
     const name = h('input', { id: `title-${kind}`, type: 'text', maxlength: 80, required: true, autocomplete: 'off' }) as HTMLInputElement;
-    // The Directiva General adds for the whole sorority unless it says otherwise; a board, for
-    // its own chapter or Zona.
+    // The archive adds for the whole sorority unless it says otherwise.
     const scope = h('select', { id: `title-for-${kind}` },
-      general && h('option', { value: EVERYONE }, say('dir.titles.everyone')),
-      ...mine.map((g) => h('option', { value: g.id }, g.name)),
+      h('option', { value: EVERYONE }, say('dir.titles.everyone')),
+      ...all.map((g) => h('option', { value: g.id }, g.name)),
     ) as HTMLSelectElement;
     const save = h('button', { type: 'submit', class: 'button' }, icon('plus'), say('dir.path.add')) as HTMLButtonElement;
     return h('form', { class: 'title-add', onsubmit: async (e: Event) => {
@@ -84,19 +83,19 @@ run(async () => {
     );
   };
 
-  app().replaceChildren(
+  show(
     h('div', { class: 'page-head' },
       h('h1', { class: 'page-title' }, say('dir.admin.title')),
-      h('p', { class: 'lead' }, say('dir.admin.lead', { scope: general ? say('dir.admin.everything') : mine.map((g) => g.name).join(', ') })),
+      h('p', { class: 'lead' }, archive && !isBoard(me) ? say('dir.admin.lead.archive') : say('dir.admin.lead', { scope: me.boards.includes(null) ? say('dir.admin.everything') : all.filter((g) => me.boards.includes(g.id)).map((g) => g.name).join(', ') })),
     ),
-    adminTabs('archive'),
+    adminTabs(me, 'archive'),
     h('section', { class: 'dir-section' },
       h('h2', {}, say('dir.titles.title')),
-      h('p', { class: 'muted' }, say(general ? 'dir.titles.lead.general' : 'dir.titles.lead')),
+      h('p', { class: 'muted' }, say(archive ? 'dir.titles.lead.archive' : 'dir.titles.lead')),
       h('div', { class: 'title-lists' }, ...KINDS.map((kind) =>
-        h('div', { class: 'card' }, h('h3', {}, say(`dir.titles.${kind}`)), holders.get(kind)!, addForm(kind)))),
+        h('div', { class: 'card' }, h('h3', {}, say(`dir.titles.${kind}`)), holders.get(kind)!, archive && addForm(kind)))),
     ),
-    history(mine),
+    mine.length > 0 && history(mine),
   );
   await draw();
 });

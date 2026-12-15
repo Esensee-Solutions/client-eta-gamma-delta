@@ -1,9 +1,11 @@
 // Writes supabase/seed-demo.sql: Eta Gamma Delta's chapters and Zonas, made-up sisters, and the
-// three demo sign-ins. DEMO ONLY: every name, phone and email here is invented.
+// four demo sign-ins. DEMO ONLY: every name, phone and email here is invented.
 //
 //   node scripts/demo-seed.mjs        then run supabase/seed-demo.sql on the demo project.
 //
-// Running the SQL again resets the demo: it deletes every sister and the demo sign-ins first.
+// Running the SQL again resets the demo: it deletes every made-up sister (an @example.com email),
+// with her history, and the demo sign-ins first. Anyone else in the demo database stays, and so
+// do the Eta's own lists (supabase/seed-listas.sql).
 import { writeFileSync } from 'node:fs';
 import { DEMO_PASSWORD, DEMO_USERS } from '../src/directorio/demo.ts';
 
@@ -60,7 +62,10 @@ const positions = ['Presidenta', 'Vicepresidenta', 'Secretaria', 'Tesorera'];
 
 const people = [];
 const used = new Set();
-const person = (group, status, extra = {}) => {
+// A sister in a Zona has graduated (her years, her work); in a chapter she is still in college.
+// Everyone made up here is activa unless the list below says otherwise.
+const person = (group, extra = {}) => {
+  const alumna = group.startsWith('zona-');
   let name;
   do name = `${pick(first)}|${pick(last)} ${pick(last)}`;
   while (used.has(name));
@@ -68,35 +73,38 @@ const person = (group, status, extra = {}) => {
   const [fn, ln] = name.split('|');
   // A board can backdate grad_year (a past officer); birthday and pledge_class follow it, so
   // a sister who "graduated" in 1948 isn't also born after 1975.
-  const year = extra.grad_year ?? (status === 'activa' ? 2026 + Math.floor(rand() * 4) : 1975 + Math.floor(rand() * 50));
+  const year = extra.grad_year ?? (alumna ? 1975 + Math.floor(rand() * 50) : 2026 + Math.floor(rand() * 4));
   const slug = `${fn}.${ln.split(' ')[0]}`.normalize('NFD').replace(/[^\w.]/g, '').toLowerCase();
   const pledgeChapter = extra.pledge_chapter ?? (CHAPTERS.includes(group) ? group : zonaOf[group] ?? pick(CHAPTERS));
   people.push({
     first_name: fn,
     last_name: ln,
     group_id: group,
-    status,
+    status: 'activa',
     email: `${slug}${people.length}@example.com`,
     phone: `787${String(2000000 + Math.floor(rand() * 7999999))}`,
     city: group.startsWith('zona-omega') ? 'Orlando' : group.startsWith('zona-tau') ? 'Tampa' : town[group],
     major: pick(majors),
     grad_year: year,
-    pledge_class: `${rand() < 0.5 ? 'Primavera' : 'Otoño'} ${year - 3}`,
+    // The Eta initiates in January and in summer.
+    pledge_class: `${rand() < 0.5 ? 'Enero' : 'Verano'} ${year - 3}`,
     pledge_chapter: pledgeChapter,
     birthday: `${year - 22}-${String(1 + Math.floor(rand() * 12)).padStart(2, '0')}-${String(1 + Math.floor(rand() * 28)).padStart(2, '0')}`,
     instagram: rand() < 0.6 ? `@${slug.replace('.', '_')}` : null,
-    employer: status === 'alumna' ? pick(employers) : null,
+    employer: alumna ? pick(employers) : null,
     hidden: rand() < 0.25 ? ['phone', 'birthday'] : rand() < 0.15 ? ['city'] : [],
     position: null,
     ...extra,
   });
 };
 
-// The three demo sign-ins first, so they're easy to find.
-for (const u of DEMO_USERS) person(u.group, u.status, { first_name: u.first, last_name: u.last, email: u.email, position: u.position, hidden: u.hidden ?? [], instagram: `@${u.first.toLowerCase()}_${u.last.split(' ')[0].toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}` });
+// The demo sign-ins first, so they're easy to find. The Archivo's sign-in came later and is made
+// last, so everyone else is the same made-up sister she was in the first demo.
+const demoUser = (u) => person(u.group, { first_name: u.first, last_name: u.last, email: u.email, position: u.position, hidden: u.hidden ?? [], instagram: `@${u.first.toLowerCase()}_${u.last.split(' ')[0].toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}` });
+for (const u of DEMO_USERS) if (!('archive' in u)) demoUser(u);
 for (const [id, , kind] of groups) {
   const n = kind === 'activo' ? 9 : 4;
-  for (let i = 0; i < n; i++) person(id, kind === 'activo' ? 'activa' : 'alumna', i < 2 && id !== 'beta' ? { position: positions[i] } : i === 0 ? { position: 'Secretaria' } : {});
+  for (let i = 0; i < n; i++) person(id, i < 2 && id !== 'beta' ? { position: positions[i] } : i === 0 ? { position: 'Secretaria' } : {});
 }
 
 // Archivo Histórico: a handful of past presidents, past resident members, one committee and a
@@ -113,8 +121,10 @@ for (const chapter of CHAPTERS) {
   let presYear = founded;
   for (let i = 0; i < 4 && presYear < 2010; i++) {
     const end = presYear + 8 + Math.floor(rand() * 12);
-    person(zona, 'alumna', { grad_year: end + 2, pledge_chapter: chapter });
+    person(zona, { grad_year: end + 2, pledge_chapter: chapter });
     const p = people.at(-1);
+    // Each chapter's first president, from its founding years, is in the Capítulo Eterno.
+    if (i === 0) p.status = 'eterna';
     serviceHistory.push([p.email, chapter, 'position', 'Presidenta', presYear, end]);
     if (i === 0) serviceHistory.push([p.email, chapter, 'committee', 'Comité de Servicio', end, end + 3]);
     presYear = end;
@@ -123,18 +133,27 @@ for (const chapter of CHAPTERS) {
   let residentYear = founded + 10;
   for (let i = 0; i < 2 && residentYear < 2015; i++) {
     const end = residentYear + 10 + Math.floor(rand() * 10);
-    person(zona, 'alumna', { grad_year: end + 2, pledge_chapter: chapter });
+    person(zona, { grad_year: end + 2, pledge_chapter: chapter });
     serviceHistory.push([people.at(-1).email, chapter, 'position', 'Miembro Residente', residentYear, end]);
     residentYear = end;
   }
 
   let awardYear = founded + 20;
   for (let i = 0; i < 3 && awardYear < 2024; i++) {
-    person(zona, 'alumna', { grad_year: awardYear + 2, pledge_chapter: chapter });
+    person(zona, { grad_year: awardYear + 2, pledge_chapter: chapter });
     awards.push([people.at(-1).email, chapter, awardYear]);
     awardYear += 6 + Math.floor(rand() * 8);
   }
 }
+
+for (const u of DEMO_USERS) if ('archive' in u) demoUser(u);
+
+// Some sisters in each Zona didn't pay this year's cuota: inactivas, still in their Zona. Every
+// fifth made-up Zona sister who isn't a demo sign-in, the Capítulo Eterno or on a board's list.
+const demoEmails = new Set(DEMO_USERS.map((u) => u.email));
+people
+  .filter((p) => p.group_id.startsWith('zona-') && p.status === 'activa' && !demoEmails.has(p.email) && !p.position)
+  .forEach((p, i) => { if (i % 5 === 2) p.status = 'inactiva'; });
 
 const q = (v) => (v === null || v === undefined ? 'null' : Array.isArray(v) ? `array[${v.map(q).join(',')}]::text[]` : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
 const cols = ['first_name', 'last_name', 'group_id', 'status', 'email', 'phone', 'city', 'major', 'grad_year', 'pledge_class', 'pledge_chapter', 'birthday', 'instagram', 'employer', 'hidden', 'position'];
@@ -146,11 +165,8 @@ const groupRow = (g) => {
 const sql = `-- DEMO DATA ONLY: generated by scripts/demo-seed.mjs. Every person here is made up.
 -- Running it again resets the demo.
 begin;
-delete from public.awards;
-delete from public.service_history;
-delete from public.moves;
-delete from public.admins;
-delete from public.members;
+-- Her board seat, her place in the archive, her moves and her history go with her.
+delete from public.members where email like '%@example.com';
 delete from auth.users where email in (${DEMO_USERS.map((u) => q(u.email)).join(', ')});
 
 insert into public.groups (id, name, kind, place, sort, founded_year, history) values
@@ -161,9 +177,13 @@ on conflict (id) do update set name = excluded.name, kind = excluded.kind, place
 insert into public.members (${cols.join(', ')}) values
 ${people.map((p) => `  (${cols.map((c) => q(p[c])).join(', ')})`).join(',\n')};
 
--- Boards: the demo board runs Beta; the demo Directiva General runs everything.
-${DEMO_USERS.filter((u) => u.board !== undefined)
+-- Boards: the demo board runs Beta; the demo Directiva General runs everything; the demo
+-- Encargada del Archivo keeps the Archivo Histórico.
+${DEMO_USERS.filter((u) => 'board' in u)
   .map((u) => `insert into public.admins (member_id, group_id) select id, ${q(u.board)} from public.members where email = ${q(u.email)};`)
+  .join('\n')}
+${DEMO_USERS.filter((u) => 'archive' in u)
+  .map((u) => `insert into public.archivists (member_id) select id from public.members where email = ${q(u.email)};`)
   .join('\n')}
 
 -- The Archivo Histórico: each past president, resident member, committee and Sorora del Año

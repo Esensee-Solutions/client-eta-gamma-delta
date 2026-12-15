@@ -1,12 +1,15 @@
-/* /directorio/administrar/: the boards' tools. A chapter or Zona board sees its own sisters; the
-   Directiva General sees everyone. The database refuses anything outside a board's reach, so
+/* /directorio/administrar/: the boards' tools. A chapter or Zona board sees its own sororas; the
+   Directiva General sees everyone. Nobody is removed for being inactive: a board marks her
+   inactiva (or of the Capítulo Eterno) and she stays. Only the Directiva General removes a
+   sorora, and only one who resigned. The database refuses anything outside a board's reach, so
    this page only offers what it will accept. */
-import { adminTabs, app, avatar, base, db, groupName, groups, h, header, icon, isBoard, isGeneral, photoUrls, plural, run, say, signedIn, toast, type Group, type Me } from './app';
+import { adminTabs, app, avatar, base, db, groupName, groups, h, header, icon, invite, isBoard, isGeneral, photoUrls, plural, run, say, signedIn, statusPill, STATUSES, toast, type Group, type Me } from './app';
 
 run(async () => {
   const me = await signedIn();
   header(me, 'admin');
-  if (!isBoard(me)) return location.replace(`${base}directorio/`);
+  // The Encargada del Archivo who runs no chapter or Zona goes straight to the Archivo.
+  if (!isBoard(me)) return location.replace(`${base}directorio/${me.archive ? 'administrar/archivo/' : ''}`);
   const all = await groups();
   const mine: Group[] = isGeneral(me) ? all : all.filter((g) => me.boards.includes(g.id));
   let current = mine[0].id;
@@ -22,7 +25,7 @@ run(async () => {
       h('h1', { class: 'page-title' }, say('dir.admin.title')),
       h('p', { class: 'lead' }, say('dir.admin.lead', { scope: isGeneral(me) ? say('dir.admin.everything') : mine.map((g) => g.name).join(', ') })),
     ),
-    adminTabs('sisters'),
+    adminTabs(me, 'sisters'),
     h('div', { class: 'admin-tools card' },
       h('div', { class: 'field' }, h('label', { for: 'group' }, say('dir.admin.group')), picker),
       h('button', { type: 'button', class: 'button ghost', onclick: () => exportCsv(me, all) }, icon('download'), say('dir.admin.export'))),
@@ -33,7 +36,7 @@ run(async () => {
 
   async function draw() {
     const [{ data: people, error }, { data: boards }] = await Promise.all([
-      db.from('members').select('id, first_name, last_name, email, position, user_id, photo_at').eq('group_id', current).order('last_name'),
+      db.from('members').select('id, first_name, last_name, email, position, status, user_id, photo_at').eq('group_id', current).order('last_name'),
       db.from('admins').select('id, member_id, group_id').eq('group_id', current),
     ]);
     if (error) throw error;
@@ -63,7 +66,9 @@ run(async () => {
           if (error) return toast(say('dir.error'));
           draw();
         } }, say(boardId ? 'dir.admin.unboard' : 'dir.admin.makeboard')),
-        p.id !== me.id && h('button', { type: 'button', class: 'button small danger', onclick: async () => {
+        // Removing is for a sorora who resigned, and the Directiva General's alone. Anyone
+        // else who stops paying is marked inactiva (Editar) and stays.
+        isGeneral(me) && p.id !== me.id && h('button', { type: 'button', class: 'button small danger', onclick: async () => {
           if (!confirm(say('dir.admin.remove.confirm', { name }))) return;
           const { error } = await db.from('members').delete().eq('id', p.id);
           if (error) return toast(say('dir.error'));
@@ -77,14 +82,15 @@ run(async () => {
       return h('li', { class: 'row' },
         h('div', { class: 'row-who' }, avatar(p.first_name, p.last_name, false, photos.get(p.id)), h('div', { class: 'who' },
           h('a', { href: `${base}directorio/hermana/?id=${p.id}` }, h('strong', {}, name)),
-          (p.position || boardId || !p.user_id) && h('span', { class: 'pills' },
-            p.position && h('span', { class: 'pill cargo' }, p.position),
+          h('span', { class: 'pills' },
+            statusPill(p.status, current),
+            p.position && p.status !== 'eterna' && h('span', { class: 'pill cargo' }, p.position),
             boardId && h('span', { class: 'pill zona' }, say('dir.admin.board')),
-            !p.user_id && h('span', { class: 'pill quiet' }, say('dir.admin.nologin')),
+            !p.user_id && p.status !== 'eterna' && h('span', { class: 'pill quiet' }, say(p.email ? 'dir.admin.nologin' : 'dir.admin.noemail')),
           ))),
         h('div', { class: 'row-actions' },
           h('a', { class: 'button small ghost', href: `${base}directorio/mi-perfil/?id=${p.id}` }, say('dir.admin.edit')),
-          p.email && h('button', { type: 'button', class: 'button small ghost', onclick: async (e: Event) => {
+          p.email && p.status !== 'eterna' && h('button', { type: 'button', class: 'button small ghost', onclick: async (e: Event) => {
             const b = e.currentTarget as HTMLButtonElement;
             b.disabled = true;
             await invite(p.id);
@@ -101,40 +107,36 @@ run(async () => {
   await draw();
 });
 
+/** Adds a sorora to the chapter or Zona on screen. With an email she gets her invitation; without
+    one (a sorora of years ago, or of the Capítulo Eterno) she is on record until a board adds it. */
 function addSister(group: () => string, done: () => void) {
-  const field = (name: string, type = 'text') =>
-    h('div', { class: 'field' }, h('label', { for: `new-${name}` }, say(`dir.f.${name}`)), h('input', { id: `new-${name}`, name, type, required: true }));
+  const field = (name: string, type = 'text', required = true) =>
+    h('div', { class: 'field' }, h('label', { for: `new-${name}` }, say(`dir.f.${name}${required ? '' : '.optional'}`)), h('input', { id: `new-${name}`, name, type, required }));
+  const status = h('select', { id: 'new-status', name: 'status' }, ...STATUSES.map((v) => h('option', { value: v }, say(`dir.status.${v}`))));
   const form = h('form', { class: 'card stack add-sister', onsubmit: async (e: Event) => {
     e.preventDefault();
     const f = new FormData(form as HTMLFormElement);
+    const email = String(f.get('email')).trim().toLowerCase() || null;
     const { data: added, error } = await db.from('members').insert({
       first_name: String(f.get('first_name')).trim(),
       last_name: String(f.get('last_name')).trim(),
-      email: String(f.get('email')).trim().toLowerCase(),
+      email,
       group_id: group(),
-      status: group().startsWith('zona-') ? 'alumna' : 'activa',
-    }).select('id').single();
+      status: String(f.get('status')),
+    }).select('id, status').single();
     if (error) return toast(say(error.code === '23505' ? 'dir.admin.exists' : 'dir.error'));
-    await invite(added.id);
+    if (email && added.status !== 'eterna') await invite(added.id);
+    else toast(say('dir.admin.added'));
     (form as HTMLFormElement).reset();
     done();
   } },
     h('h2', {}, say('dir.admin.add')),
     h('p', { class: 'muted small' }, say('dir.admin.add.note')),
-    h('div', { class: 'form-grid three' }, field('first_name'), field('last_name'), field('email', 'email')),
+    h('div', { class: 'form-grid' }, field('first_name'), field('last_name'), field('email', 'email', false),
+      h('div', { class: 'field' }, h('label', { for: status.id }, say('dir.f.status')), status)),
     h('button', { type: 'submit', class: 'button' }, say('dir.admin.add.button')),
   );
   return form;
-}
-
-/** Emails her the way in: an invitation if she has never signed in, otherwise a sign-in link.
-    The `invitar` function checks this board may invite her before it sends anything. */
-async function invite(member: string) {
-  const { data, error } = await db.functions.invoke('invitar', {
-    body: { member, redirectTo: `${location.origin}${base}directorio/` },
-  });
-  if (error || !data?.sent) return toast(say('dir.admin.sendfail'));
-  toast(say(data.sent === 'invite' ? 'dir.admin.invited' : 'dir.admin.linksent', { email: data.email }));
 }
 
 /** Everyone this board runs, as a file Excel opens. */
@@ -145,7 +147,7 @@ async function exportCsv(me: Me, all: Group[]) {
   const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const lines = [
     cols.map((c) => cell(c === 'group_id' ? say('dir.f.group') : say(`dir.f.${c}`) === `dir.f.${c}` ? c : say(`dir.f.${c}`))).join(','),
-    ...(data ?? []).map((r) => cols.map((c) => cell(c === 'group_id' ? groupName(all, r.group_id) : c === 'pledge_chapter' && r.pledge_chapter ? groupName(all, r.pledge_chapter) : r[c])).join(',')),
+    ...(data ?? []).map((r) => cols.map((c) => cell(c === 'group_id' ? groupName(all, r.group_id) : c === 'pledge_chapter' && r.pledge_chapter ? groupName(all, r.pledge_chapter) : c === 'status' ? say(`dir.status.${r.status}`) : r[c])).join(',')),
   ];
   // The BOM makes Excel read the accents correctly.
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });

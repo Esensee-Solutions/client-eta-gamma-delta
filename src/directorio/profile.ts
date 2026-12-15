@@ -1,8 +1,8 @@
-/* /directorio/hermana/?id=…: one page that fills itself in with whichever sister was chosen.
-   Her trajectory (every position, committee and recognition) runs down one line. A board also
-   sees the tools to add to it, and to remove the entries of the chapters or Zonas it runs. The
-   database refuses anything else, so this page only offers what it will accept. */
-import { app, avatar, base, db, groupName, groups, h, header, icon, isBoard, isGeneral, photoUrls, run, say, showDate, showPhone, signedIn, titles, toast, yearRange, type Group, type Me, type Title } from './app';
+/* /directorio/hermana/?id=…: one page that fills itself in with whichever sorora was chosen.
+   Her trajectory (every position, committee and recognition) runs down one line. The Directiva
+   General and the Encargada del Archivo also see the tools to add to it and remove from it. The
+   database refuses anyone else, so this page only offers what it will accept. */
+import { app, avatar, backLink, base, db, groupName, groupPill, groups, h, header, icon, keepsArchive, photoUrls, run, say, showDate, showPhone, signedIn, titles, toast, yearRange, type Group, type Me, type Title } from './app';
 
 /** "Where", for a position or recognition of the Directiva General: it has no chapter or Zona. */
 const GENERAL = '*';
@@ -19,7 +19,7 @@ run(async () => {
   const [all, { data, error }] = await Promise.all([groups(), db.rpc('directory')]);
   if (error) throw error;
   const s = (data as any[]).find((r) => r.id === id);
-  const back = h('a', { class: 'back', href: `${base}directorio/` }, say('dir.profile.back'));
+  const back = backLink();
   if (!s) return app().replaceChildren(back, h('p', { class: 'notice' }, say('dir.profile.notfound')));
 
   const chapterPage = (groupId: string) => `${base}directorio/capitulo/?id=${groupId}`;
@@ -27,7 +27,10 @@ run(async () => {
 
   const photo = (await photoUrls([s])).get(s.id);
   document.title = `${s.first_name} ${s.last_name} | Eta Gamma Delta`;
-  const digits = s.phone ? s.phone.replace(/\D/g, '').slice(-10) : '';
+  // No call, message or email to a sorora of the Capítulo Eterno.
+  const eterna = s.status === 'eterna';
+  const digits = s.phone && !eterna ? s.phone.replace(/\D/g, '').slice(-10) : '';
+  const email = eterna ? null : s.email;
   const row = (key: string, value: Node | string | null) =>
     value ? h('div', { class: 'fact' }, h('dt', {}, say(key)), h('dd', {}, value)) : null;
   const facts = [
@@ -38,8 +41,8 @@ run(async () => {
     row('dir.f.employer', s.employer),
     row('dir.f.city', s.city),
     row('dir.f.birthday', s.birthday && showDate(s.birthday)),
-    row('dir.f.phone', s.phone && h('a', { href: `tel:+1${digits}` }, showPhone(s.phone))),
-    row('dir.f.email', s.email && h('a', { href: `mailto:${s.email}` }, s.email)),
+    row('dir.f.phone', digits && h('a', { href: `tel:+1${digits}` }, showPhone(s.phone))),
+    row('dir.f.email', email && h('a', { href: `mailto:${email}` }, email)),
     row('dir.f.instagram', s.instagram && h('a', { href: `https://instagram.com/${s.instagram.replace(/^@/, '')}`, rel: 'noopener', target: '_blank' }, s.instagram)),
   ];
   // Fields come back empty when she hid them; say so, so nobody thinks the directory is broken.
@@ -55,16 +58,16 @@ run(async () => {
         h('div', {},
           h('h1', {}, `${s.first_name} ${s.last_name}`),
           h('span', { class: 'pills' },
-            h('a', { class: s.group_id.startsWith('zona-') ? 'pill zona' : 'pill', href: chapterPage(s.group_id) }, groupName(all, s.group_id)),
-            h('span', { class: 'pill' }, say(`dir.status.${s.status}`)),
-            s.position && h('span', { class: 'pill cargo' }, s.position),
+            groupPill(all, s.group_id, true),
+            s.group_id && h('span', { class: eterna ? 'pill eterno' : s.status === 'inactiva' ? 'pill quiet' : 'pill' }, say(`dir.status.${s.status}`)),
+            s.position && !eterna && h('span', { class: 'pill cargo' }, s.position),
           ),
         ),
       ),
-      (digits || s.email || s.can_edit) && h('div', { class: 'actions' },
+      (digits || email || s.can_edit) && h('div', { class: 'actions' },
         digits && h('a', { class: 'button', href: `tel:+1${digits}` }, icon('phone'), say('dir.profile.call')),
         digits && h('a', { class: 'button ghost', href: `https://wa.me/1${digits}`, rel: 'noopener', target: '_blank' }, icon('chat'), say('dir.profile.whatsapp')),
-        s.email && h('a', { class: 'button ghost', href: `mailto:${s.email}` }, icon('mail'), say('dir.f.email')),
+        email && h('a', { class: 'button ghost', href: `mailto:${email}` }, icon('mail'), say('dir.f.email')),
         s.can_edit && h('a', { class: 'button ghost', href: `${base}directorio/mi-perfil/${s.is_me ? '' : `?id=${s.id}`}` }, icon('edit'), say('dir.profile.edit')),
       ),
       s.bio && h('p', { class: 'bio' }, s.bio),
@@ -82,10 +85,9 @@ run(async () => {
     Returns the section, already drawn; it redraws itself after a board adds or removes an entry. */
 async function trajectory(me: Me, all: Group[], s: Record<string, any>): Promise<HTMLElement> {
   const section = h('section', { class: 'dir-section', id: 'trayectoria' });
-  const board = isBoard(me);
-  // An entry belongs to the chapter or Zona she earned it in (none: the Directiva General), and
-  // only that one's board, or the Directiva General, keeps it.
-  const keeps = (groupId: string | null) => isGeneral(me) || (groupId !== null && me.boards.includes(groupId));
+  // The Directiva General and its Encargada del Archivo keep every entry, whichever chapter,
+  // Zona or the Directiva General itself it was earned in.
+  const board = keepsArchive(me);
   const where = (groupId: string | null) => (groupId ? groupName(all, groupId) : say('dir.generalboard'));
 
   const remove = async (step: Step, what: string) => {
@@ -99,7 +101,7 @@ async function trajectory(me: Me, all: Group[], s: Record<string, any>): Promise
 
   const stepItem = (step: Step) => {
     const years = step.kind === 'award' ? String(step.from) : yearRange(step.from, step.to);
-    const mine = keeps(step.group_id);
+    const mine = board;
     return h('li', { class: `step ${step.kind}` },
       step.kind === 'award' && h('span', { class: 'node', 'aria-hidden': 'true' }, icon('star')),
       h('div', { class: mine ? 'step-card mine' : 'step-card' },
@@ -113,7 +115,7 @@ async function trajectory(me: Me, all: Group[], s: Record<string, any>): Promise
     );
   };
 
-  const tools = board ? addTools(me, all, await titles(), s, () => draw()) : null;
+  const tools = board ? addTools(all, await titles(), s, () => draw()) : null;
 
   async function draw() {
     const [{ data: service, error: serviceErr }, { data: honors, error: honorsErr }] = await Promise.all([
@@ -135,25 +137,21 @@ async function trajectory(me: Me, all: Group[], s: Record<string, any>): Promise
         : h('p', { class: 'muted small' }, say('dir.path.none')),
     ];
     section.replaceChildren(...parts.filter((p): p is HTMLElement => Boolean(p)));
-    // With nothing in it yet, only a board (who can start it) sees the section.
+    // With nothing in it yet, only the archive (who can start it) sees the section.
     section.hidden = !board && steps.length === 0;
   }
   await draw();
   return section;
 }
 
-/** What a board uses to add to her trajectory: the button that opens the form, and the form.
+/** What the archive uses to add to her trajectory: the button that opens the form, and the form.
     `names` are the lists it chooses from (Administrar → Archivo). */
-function addTools(me: Me, all: Group[], names: Title[], s: Record<string, any>, added: () => Promise<void>) {
-  const mine = all.filter((g) => isGeneral(me) || me.boards.includes(g.id));
-
-  // The Directiva General's own positions and recognitions have no chapter or Zona; only it
-  // can record them.
-  const general = isGeneral(me) && h('option', { value: GENERAL }, say('dir.generalboard'));
-  // A board that keeps one chapter or Zona has nothing to choose. One that keeps several says
-  // where each time, so an entry never lands in the wrong archive by default.
-  const choose = mine.length + (general ? 1 : 0) > 1 && h('option', { value: '' }, say('dir.path.where.pick'));
-  const group = h('select', { id: 'path-group', required: true }, choose, ...mine.map((g) => h('option', { value: g.id }, g.name)), general) as HTMLSelectElement;
+function addTools(mine: Group[], names: Title[], s: Record<string, any>, added: () => Promise<void>) {
+  // The Directiva General's own positions and medals have no chapter or Zona.
+  const general = h('option', { value: GENERAL }, say('dir.generalboard'));
+  // Where, said each time, so an entry never lands in the wrong place by default.
+  const choose = h('option', { value: '' }, say('dir.path.where.pick'));
+  const group = h('select', { id: 'path-group', required: true }, choose, general, ...mine.map((g) => h('option', { value: g.id }, g.name))) as HTMLSelectElement;
 
   const what = h('select', { id: 'path-what' }) as HTMLSelectElement;
   const name = h('input', { id: 'path-name', type: 'text', maxlength: 120, autocomplete: 'off' }) as HTMLInputElement;
@@ -247,7 +245,7 @@ function addTools(me: Me, all: Group[], names: Title[], s: Record<string, any>, 
   ) as HTMLFormElement;
 
   const open = h('button', { type: 'button', class: 'button small ghost', 'aria-expanded': 'false', 'aria-controls': form.id,
-    onclick: () => toggle(form.hidden) }, icon('plus'), say('dir.path.add'));
+    onclick: () => toggle(form.hidden !== false) }, icon('plus'), say('dir.path.add'));
   function toggle(show: boolean) {
     form.hidden = !show;
     open.setAttribute('aria-expanded', String(show));

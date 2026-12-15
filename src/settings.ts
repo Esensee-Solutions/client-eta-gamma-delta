@@ -17,6 +17,11 @@ export const DOMAIN = 'example.com'; // To confirm with the Eta: etagammadelta.c
    folder in src/pages/. */
 export const LANGUAGES = ['es', 'en'] as const;
 
+/* true sends a visitor whose browser is in another of LANGUAGES to that language's page when she
+   arrives from another site. Off here: most sororas have their phones in English and read the
+   site in Spanish, and the Directiva General asked for Spanish always. English is a tap away. */
+export const FOLLOW_BROWSER_LANGUAGE = false;
+
 /* Ten digits, no spaces or dashes: '7875550100'. */
 export const PHONE = '';
 export const WHATSAPP = '';

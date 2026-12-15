@@ -1,0 +1,62 @@
+---
+/* /directorio/guia/: the directory step by step, a page a sister can read before she signs in and a
+   board can print and hand out. Each step names the directory's own buttons, filled in from their
+   copy ({dir.nav.me} is the "Mi perfil" button's words), so the guide always says what the screen
+   says. Nothing about any sister is on it. */
+import Layout from '../layouts/Layout.astro';
+import LangSwitch from './LangSwitch.astro';
+import { localePath, useT, type Lang } from '../i18n';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = useT(lang);
+/** A step's words, with each {key} it names replaced by that button's words. */
+const say = (key: string) => t(key).replace(/\{([\w.]+)\}/g, (_, k: string) => t(k));
+const parts: { id: string; key: string; steps: number; lead?: boolean; tip?: boolean }[] = [
+  { id: 'entrar', key: 'guide.enter', steps: 4, tip: true },
+  { id: 'buscar', key: 'guide.find', steps: 5 },
+  { id: 'perfil', key: 'guide.me', steps: 5 },
+  { id: 'directiva', key: 'guide.board', steps: 9 },
+  { id: 'archivo', key: 'guide.archive', steps: 3, lead: true },
+];
+---
+<Layout lang={lang} page="directorio/guia/" metaPrefix="meta.guia" hidden>
+  <div class="dir guide">
+    <header class="dir-header">
+      <a class="dir-brand" href={localePath(lang, 'entrar/')}><span class="badge" aria-hidden="true">ΗΓΔ</span><span class="dir-brand-name">{t('dir.nav.list')}</span></a>
+      <LangSwitch lang={lang} page="directorio/guia/" />
+    </header>
+    <div class="dir-main">
+      <div class="page-head">
+        <h1 class="page-title">{t('guide.title')}</h1>
+        <p class="lead">{t('guide.lead')}</p>
+        <p class="guide-actions">
+          <button type="button" class="button" id="guide-print">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5" /><path d="M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2" /><path d="M7 14h10v6H7z" /></svg>
+            {t('guide.print')}
+          </button>
+          <a class="button ghost" href={localePath(lang, 'entrar/')}>{t('guide.open')}</a>
+        </p>
+      </div>
+      <nav class="jump" aria-label={t('guide.title')}>
+        {parts.map((p) => <a class="chip" href={`#${p.id}`}>{t(`${p.key}.title`)}</a>)}
+      </nav>
+      {parts.map((p, n) => (
+        <section class="dir-section guide-part" id={p.id}>
+          <h2><span class="guide-n" aria-hidden="true">{n + 1}</span>{t(`${p.key}.title`)}</h2>
+          {p.lead && <p class="muted">{t(`${p.key}.lead`)}</p>}
+          <ol class="steps">
+            {Array.from({ length: p.steps }, (_, i) => <li>{say(`${p.key}.${i + 1}`)}</li>)}
+          </ol>
+          {p.tip && <p class="notice">{say(`${p.key}.tip`)}</p>}
+        </section>
+      ))}
+      <p class="guide-help">{t('guide.help')}</p>
+    </div>
+  </div>
+  <script>
+    document.getElementById('guide-print')?.addEventListener('click', () => window.print());
+  </script>
+</Layout>
