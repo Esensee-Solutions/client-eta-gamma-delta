@@ -1,10 +1,12 @@
 /* /entrar/: the email link, and (demo only) a button for each role. */
-import { app, avatar, base, db, h, run, say } from './app';
+import { app, avatar, base, db, h, icon, langSwitch, run, say } from './app';
 import { DEMO, DEMO_PASSWORD, DEMO_USERS } from './demo';
 
 run(async () => {
   const { data } = await db.auth.getSession();
   if (data.session) return location.replace(`${base}directorio/`);
+  // Spanish first, always; English a tap away.
+  document.getElementById('dir-header')!.append(langSwitch());
 
   const sent = h('p', { class: 'notice', role: 'status', hidden: true }, say('dir.login.sent'));
   const email = h('input', { type: 'email', name: 'email', id: 'email', required: true, autocomplete: 'email', inputmode: 'email' }) as HTMLInputElement;
@@ -69,6 +71,7 @@ run(async () => {
       h('h1', {}, say('dir.login.title')),
       h('p', { class: 'lead' }, say('dir.login.lead')),
       form,
+      h('p', { class: 'guide-link' }, h('a', { href: `${base}directorio/guia/` }, icon('print'), say('dir.guide.link'))),
       demo,
     ),
   );

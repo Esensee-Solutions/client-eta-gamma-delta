@@ -91,19 +91,35 @@ Nothing about any sister is ever in a built file.
 
 - **Who sees and changes what is decided in the database**, never only in the pages:
   `supabase/migrations/`. A sister sees everyone minus what others hid, and edits her own
-  profile. A chapter or Zona board runs its own sisters and names its next board. The Directiva
-  General runs everything. Someone signed in who isn't in `members` sees nothing.
+  profile, but not her name, email, status, Iniciación or cargo. A chapter or Zona board runs its own
+  sisters: adds them, corrects an email (which resends the invitation), marks one inactiva or
+  Capítulo Eterno, moves a graduate to her Zona, names its next board and writes its own page's
+  history. Nobody is removed for being inactive: a sister is activa, inactiva (she didn't pay the
+  year's cuota) or in the Capítulo Eterno, and only the Directiva General removes one, and only if
+  she resigned. The Archivo Histórico (the Directiva General and the Encargada del Archivo, named
+  in `archivists`) keeps the record: the positions, committees and recognitions on each sister's
+  profile; the Listados (Expresidentas, Cuadro de Honor, medals and the Capítulo Eterno, where a
+  name can be on record without a profile in the directory); and the lists of names under
+  Administrar → Archivo. Someone signed in who isn't in `members` sees nothing.
 - **`npm test` must pass before any change to the database or the directory ships.** It signs
   in as each demo role and checks each one sees and changes only what she should. Add a test
   with every new rule. Also check Supabase's security advisor after any database change.
 - **An account exists only for a sister.** Supabase emails a sign-in link to any address that
   has an account, so the database keeps accounts to sisters: it refuses a new one unless a board
-  already added that email, and removes a sister's account when she is removed
-  (`supabase/migrations/…_cuentas.sql`). Nobody signs herself up.
+  already added that email, and removes a sister's account when she is removed, when her board
+  changes her email, or when she joins the Capítulo Eterno (`supabase/migrations/…_cuentas.sql`,
+  `…_archivo_y_estados.sql`). Nobody signs herself up.
 - **Never put a secret key in the site.** `src/directorio/config.ts` holds the public URL and
   publishable key only.
 - Sister data reaches the page with `textContent` (`h()` in `src/directorio/app.ts`), never as HTML.
 - Copy for the directory is the `dir.*` keys in `src/content/site.ts`.
+- The names the Archivo picks from are the `titles` table, kept under Administrar → Archivo: add
+  and remove only, and removing a name leaves what sisters already hold. Presidenta, Miembro
+  Residente, Sorora del Año, Presidenta General and the Cuadro de Honor's three medals are fixed,
+  because the pages find them by name.
+- `supabase/seed-listas.sql` loads the Listados from the Eta's Anuario 2025-2026 (Expresidentas,
+  medals, Capítulo Eterno). It only adds, so running it again changes nothing. Check the lists
+  with the Encargada del Archivo before loading them into the real directory.
 
 ### Demo only, to remove before real sisters are added
 
@@ -111,7 +127,7 @@ Nothing about any sister is ever in a built file.
 - The demo database (`eta-directorio-demo`, project `impxoowvtpljoxbojdir` in scasellas's Supabase org, free plan;
   pauses after a week unused). The real one goes on Pro in an org under the LLC.
 - `supabase/seed-demo.sql` (made-up sisters; `node scripts/demo-seed.mjs` writes it, running it
-  resets the demo) and the three demo sign-ins.
+  resets the demo) and the four demo sign-ins.
 
 ### Still to build for the real directory
 

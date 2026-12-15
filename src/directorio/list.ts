@@ -1,8 +1,9 @@
-/* /directorio/: every sister, with search and filters. One list for 50 or 3,000 sisters. */
-import { app, avatar, base, db, groupLetter, groupName, groups, h, header, photoUrls, plural, run, say, signedIn, type Group } from './app';
+/* /directorio/: every sorora, with search and filters. One list for 50 or 3,000 sororas. Nobody
+   leaves it: an inactiva is under her own filter, and the Capítulo Eterno under its own. */
+import { app, avatar, base, db, groupLetter, groupName, groupPill, groups, h, header, icon, isZona, photoUrls, plural, run, say, signedIn, statusPill, type Group } from './app';
 
 type Row = {
-  id: string; first_name: string; last_name: string; group_id: string; status: string;
+  id: string; first_name: string; last_name: string; group_id: string | null; status: string;
   pledge_class: string | null; position: string | null; major: string | null; city: string | null;
   employer: string | null; grad_year: number | null; is_me: boolean; photo_at: string | null;
 };
@@ -22,11 +23,12 @@ run(async () => {
   if (error) throw error;
   if (generalErr) throw generalErr;
   const rows = data as Row[];
+  const living = rows.filter((r) => r.status !== 'eterna');
   const photos = await photoUrls(rows);
   const chapters = all.filter((g) => g.kind === 'activo');
   const zonas = all.filter((g) => g.kind === 'zona');
   const size = new Map<string, number>();
-  for (const r of rows) size.set(r.group_id, (size.get(r.group_id) ?? 0) + 1);
+  for (const r of living) if (r.group_id) size.set(r.group_id, (size.get(r.group_id) ?? 0) + 1);
 
   // The search sits in the hero, because finding a sister is what the page is for.
   const search = h('input', { type: 'search', id: 'q', placeholder: say('dir.list.search'), 'aria-label': say('dir.list.search'), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search' }) as HTMLInputElement;
@@ -37,7 +39,7 @@ run(async () => {
     h('h1', {}, say('dir.list.hello', { name: me.first_name })),
     h('p', { class: 'hero-lead' }, say('dir.list.lead')),
     h('ul', { class: 'stats' },
-      stat(rows.length, plural('dir.list.stat.sisters', rows.length)),
+      stat(living.length, plural('dir.list.stat.sisters', living.length)),
       stat(chapters.length, say('dir.list.stat.chapters')),
       stat(zonas.length, say('dir.list.stat.zonas')),
     ),
@@ -91,7 +93,7 @@ run(async () => {
   const chips = h(
     'div',
     { class: 'chips', role: 'group' },
-    ...[['', 'dir.list.everyone'], ['activa', 'dir.list.activas'], ['alumna', 'dir.list.alumnas']].map(([value, key]) =>
+    ...[['', 'dir.list.everyone'], ['activa', 'dir.list.activas'], ['inactiva', 'dir.list.inactivas'], ['eterna', 'dir.status.eterna']].map(([value, key]) =>
       h('button', { type: 'button', class: 'chip', 'aria-pressed': String(value === ''), 'data-v': value, onclick: (e: Event) => {
         status = value;
         chips.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
@@ -109,10 +111,11 @@ run(async () => {
         h('span', { class: 'who' },
           h('strong', {}, `${r.first_name} ${r.last_name}`, r.is_me && h('span', { class: 'tag' }, say('dir.list.you'))),
           h('span', { class: 'pills' },
-            h('span', { class: r.group_id.startsWith('zona-') ? 'pill zona' : 'pill' }, groupName(all, r.group_id)),
-            r.position && h('span', { class: 'pill cargo' }, r.position),
+            groupPill(all, r.group_id),
+            statusPill(r.status, r.group_id),
+            r.position && r.status !== 'eterna' && h('span', { class: 'pill cargo' }, r.position),
           ),
-          h('span', { class: 'muted' }, [r.pledge_class, r.status === 'alumna' ? r.employer : r.major, r.city].filter(Boolean).join(' · ')),
+          h('span', { class: 'muted' }, [r.pledge_class, isZona(r.group_id) ? r.employer : r.major, r.city].filter(Boolean).join(' · ')),
         ),
       ),
     );
@@ -122,7 +125,8 @@ run(async () => {
     const words = fold(search.value).split(/\s+/).filter(Boolean);
     const shown = rows.filter((r) => {
       if (group.value && r.group_id !== group.value) return false;
-      if (status && r.status !== status) return false;
+      // "Todas" is every sorora with us; the Capítulo Eterno has its own filter.
+      if (status ? r.status !== status : r.status === 'eterna') return false;
       const text = fold([r.first_name, r.last_name, r.pledge_class, r.major, r.city, r.employer, r.position, groupName(all, r.group_id), r.grad_year].join(' '));
       return words.every((w) => text.includes(w));
     });
@@ -155,7 +159,9 @@ run(async () => {
     h('div', { class: 'filters' }, group, chips),
     list,
   );
-  app().replaceChildren(hero, browse, sisters);
+  // The printable step-by-step guide, for whoever is new to the directory.
+  const guide = h('p', { class: 'guide-link' }, h('a', { href: `${base}directorio/guia/` }, icon('print'), say('dir.guide.link')));
+  app().replaceChildren(hero, browse, sisters, guide);
   draw();
   if (location.hash === '#hermanas') sisters.scrollIntoView({ block: 'start' });
 });

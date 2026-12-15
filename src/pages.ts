@@ -13,6 +13,9 @@ export const pages: { path: string; key: string; hidden?: boolean }[] = [
   { path: 'directorio/', key: 'directorio', hidden: true },
   { path: 'directorio/hermana/', key: 'hermana', hidden: true },
   { path: 'directorio/capitulo/', key: 'capitulo', hidden: true },
+  { path: 'directorio/listados/', key: 'listados', hidden: true },
   { path: 'directorio/mi-perfil/', key: 'miperfil', hidden: true },
   { path: 'directorio/administrar/', key: 'administrar', hidden: true },
+  { path: 'directorio/administrar/archivo/', key: 'archivo', hidden: true },
+  { path: 'directorio/guia/', key: 'guia', hidden: true },
 ];

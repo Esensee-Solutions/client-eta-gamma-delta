@@ -3,7 +3,7 @@
    title, description, canonical address, each language's version (hreflang),
    the share card and the business's structured data. */
 import { languages, localePath, mainLang, useT, type Lang } from '../i18n';
-import { ADDRESS, BRAND, BUSINESS_TYPE, EMAIL, NAME, PHONE } from '../settings';
+import { ADDRESS, BRAND, BUSINESS_TYPE, EMAIL, FOLLOW_BROWSER_LANGUAGE, NAME, PHONE } from '../settings';
 import { showPhone } from '../contact';
 
 interface Props {
@@ -71,10 +71,11 @@ const business = {
 
 <script type="application/ld+json" is:inline set:html={JSON.stringify(business)} />
 
-{lang === mainLang && languages.length > 1 && (
+{FOLLOW_BROWSER_LANGUAGE && lang === mainLang && languages.length > 1 && (
   /* A visitor whose browser is in one of the site's other languages, arriving
      from another site, gets that language's page. Coming from this site (the
-     language switch) keeps the language they picked. Nothing is stored. */
+     language switch) keeps the language they picked. Nothing is stored.
+     FOLLOW_BROWSER_LANGUAGE in src/settings.ts turns it on. */
   <script is:inline define:vars={{ others: languages.filter((l) => l !== mainLang).map((l) => [l, localePath(l, page)]) }}>
     try {
       var fromHere = document.referrer && new URL(document.referrer).origin === location.origin;

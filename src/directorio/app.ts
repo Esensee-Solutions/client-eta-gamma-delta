@@ -37,8 +37,16 @@ export function h(tag: string, attrs: Record<string, unknown> = {}, ...children:
   return el;
 }
 
-export type Group = { id: string; name: string; kind: 'activo' | 'zona'; place: string; sort: number };
-export type Me = { id: string; first_name: string; last_name: string; group_id: string; boards: (string | null)[] };
+export type Group = { id: string; name: string; kind: 'activo' | 'zona'; place: string; sort: number; founded_year: number | null; history: string | null };
+/** A name on the lists a board chooses from: a position, a committee or a recognition. It is the
+    whole sorority's (group_id null) or one chapter or Zona's own. */
+export type Title = { id: number; kind: 'position' | 'committee' | 'award'; label: string; group_id: string | null; fixed: boolean };
+/** Who is signed in: her chapter or Zona, the boards she is on (null: the Directiva General) and
+    whether she keeps the Archivo Histórico (the Encargada del Archivo, named by the Directiva General). */
+export type Me = { id: string; first_name: string; last_name: string; group_id: string; boards: (string | null)[]; archive: boolean };
+/** A sorora is activa, inactiva (she didn't pay this year's cuota) or in the Capítulo Eterno. */
+export type Status = 'activa' | 'inactiva' | 'eterna';
+export const STATUSES: Status[] = ['activa', 'inactiva', 'eterna'];
 
 /** Who is signed in. Sends anyone who isn't to the sign-in page. */
 export async function signedIn(): Promise<Me> {
@@ -57,12 +65,19 @@ export async function signedIn(): Promise<Me> {
     throw new Error('not a member');
   }
   const me = rows[0];
-  const { data: boards } = await db.from('admins').select('group_id').eq('member_id', me.id);
-  return { ...me, boards: (boards ?? []).map((b) => b.group_id) };
+  const [{ data: boards }, { data: archive }] = await Promise.all([
+    db.from('admins').select('group_id').eq('member_id', me.id),
+    db.from('archivists').select('member_id').eq('member_id', me.id),
+  ]);
+  return { ...me, boards: (boards ?? []).map((b) => b.group_id), archive: Boolean(archive?.length) };
 }
 
 export const isGeneral = (me: Me) => me.boards.includes(null);
 export const isBoard = (me: Me) => me.boards.length > 0;
+/** The Directiva General and its Encargada del Archivo write the Archivo Histórico: every
+    sorora's trajectory, the recognitions and the lists. The database decides; this only says
+    what to offer. */
+export const keepsArchive = (me: Me) => isGeneral(me) || me.archive;
 
 let groupsCache: Group[] | null = null;
 export async function groups(): Promise<Group[]> {
@@ -71,7 +86,34 @@ export async function groups(): Promise<Group[]> {
   if (error) throw error;
   return (groupsCache = data as Group[]);
 }
-export const groupName = (list: Group[], id: string) => list.find((g) => g.id === id)?.name ?? id;
+/** A chapter or Zona's name. A sorora of the Capítulo Eterno may have none on record. */
+export const groupName = (list: Group[], id: string | null) => (id ? list.find((g) => g.id === id)?.name ?? id : say('dir.status.eterna'));
+export const isZona = (id: string | null) => Boolean(id?.startsWith('zona-'));
+
+/** Her chapter or Zona as a pill (a link to its page when `link`), or "Capítulo Eterno" when
+    none is on record. */
+export function groupPill(all: Group[], id: string | null, link = false) {
+  if (!id) return h('span', { class: 'pill eterno' }, say('dir.status.eterna'));
+  const cls = isZona(id) ? 'pill zona' : 'pill';
+  return link
+    ? h('a', { class: cls, href: `${base}directorio/capitulo/?id=${id}` }, groupName(all, id))
+    : h('span', { class: cls }, groupName(all, id));
+}
+
+/** "Inactiva" or "Capítulo Eterno" beside her name; nothing for an activa (or when groupPill
+    already says Capítulo Eterno). */
+export function statusPill(status: string, groupId: string | null) {
+  if (status === 'inactiva') return h('span', { class: 'pill quiet' }, say('dir.status.inactiva'));
+  if (status === 'eterna' && groupId) return h('span', { class: 'pill eterno' }, say('dir.status.eterna'));
+  return null;
+}
+
+/** The lists, in the order the names were added: the sorority's first, then each chapter's own. */
+export async function titles(): Promise<Title[]> {
+  const { data, error } = await db.from('titles').select('id, kind, label, group_id, fixed').order('id');
+  if (error) throw error;
+  return [...(data as Title[]).filter((t) => t.group_id === null), ...(data as Title[]).filter((t) => t.group_id !== null)];
+}
 
 /** The Greek letter a chapter or Zona is named for, the same badge the public homepage shows. */
 const GREEK_LETTERS: Record<string, string> = { Alpha: 'Α', Beta: 'Β', Gamma: 'Γ', Delta: 'Δ', Epsilon: 'Ε', Kappa: 'Κ', Omega: 'Ω', Tau: 'Τ' };
@@ -95,6 +137,11 @@ const ICONS = {
   download: ['M12 4v11', 'M7.5 11 12 15.5 16.5 11', 'M5 19.5h14'],
   down: ['M6 9.5l6 6 6-6'],
   right: ['M9.5 6l6 6-6 6'],
+  plus: ['M12 5.5v13', 'M5.5 12h13'],
+  // A medal on its ribbon: the Listados.
+  medal: ['M8.5 3.5 12 9l3.5-5.5', 'M12 20.5a5.25 5.25 0 1 0 0-10.5 5.25 5.25 0 0 0 0 10.5z', 'M12 12.8l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z'],
+  print: ['M7 9V4h10v5', 'M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2', 'M7 14h10v6H7z'],
+  close: ['M7 7l10 10', 'M17 7 7 17'],
 };
 const SVG = 'http://www.w3.org/2000/svg';
 export function icon(name: keyof typeof ICONS): SVGElement {
@@ -110,26 +157,75 @@ export function icon(name: keyof typeof ICONS): SVGElement {
   return svg;
 }
 
-/** The directory's header: the brand, the menu, and the way out. On a phone the menu is a tab
-    bar along the bottom (see .dir-nav in eta.css); 'has-tabs' leaves room for it. */
-export function header(me: Me, current: 'list' | 'chapter' | 'me' | 'admin' | 'none') {
+/** The directory's header: the brand, the menu, the language and the way out. On a phone the
+    menu is a tab bar along the bottom (see .dir-nav in eta.css); 'has-tabs' leaves room for it. */
+export function header(me: Me, current: 'list' | 'chapter' | 'lists' | 'me' | 'admin' | 'none') {
   const link = (key: string, path: string, here: boolean, glyph: keyof typeof ICONS) =>
     h('a', { href: `${base}${path}`, 'aria-current': here ? 'page' : undefined }, icon(glyph), h('span', {}, say(key)));
   const nav = h(
     'nav',
     { class: 'dir-nav', 'aria-label': say('dir.brand') },
     link('dir.nav.list', 'directorio/', current === 'list', 'sisters'),
-    link(me.group_id.startsWith('zona-') ? 'dir.nav.zona' : 'dir.nav.chapter', `directorio/capitulo/?id=${me.group_id}`, current === 'chapter', 'chapter'),
+    link(isZona(me.group_id) ? 'dir.nav.zona' : 'dir.nav.chapter', `directorio/capitulo/?id=${me.group_id}`, current === 'chapter', 'chapter'),
+    link('dir.nav.lists', 'directorio/listados/', current === 'lists', 'medal'),
     link('dir.nav.me', 'directorio/mi-perfil/', current === 'me', 'me'),
-    isBoard(me) && link('dir.nav.admin', 'directorio/administrar/', current === 'admin', 'admin'),
+    (isBoard(me) || me.archive) && link('dir.nav.admin', 'directorio/administrar/', current === 'admin', 'admin'),
   );
   const bar = document.getElementById('dir-header')!;
   bar.replaceChildren(
-    h('a', { class: 'dir-brand', href: `${base}directorio/` }, h('span', { class: 'badge', 'aria-hidden': 'true' }, 'ΗΓΔ'), say('dir.nav.list')),
+    h('a', { class: 'dir-brand', href: `${base}directorio/` }, h('span', { class: 'badge', 'aria-hidden': 'true' }, 'ΗΓΔ'), h('span', { class: 'dir-brand-name' }, say('dir.nav.list'))),
     nav,
+    langSwitch(),
     h('button', { type: 'button', class: 'dir-out', onclick: signOut }, icon('out'), h('span', {}, say('dir.nav.out'))),
   );
   document.documentElement.classList.add('has-tabs');
+}
+
+/** ES · EN: the same page in the other language. Spanish is always the first a sorora sees; she
+    switches here, and the directory stays in her language as she moves through it. */
+export function langSwitch() {
+  const here = location.pathname.replace(/^\/en\//, '/');
+  const href = (l: string) => `${l === 'es' ? '' : `/${l}`}${here}${location.search}${location.hash}`;
+  return h('div', { class: 'lang-switch', role: 'group', 'aria-label': say('dir.lang') },
+    ...['es', 'en'].map((l) => h('a', { href: href(l), hreflang: l, lang: l, 'aria-current': l === lang ? 'page' : undefined }, l.toUpperCase())));
+}
+
+/** "← Volver": back to wherever she came from in the directory; to the list when she arrived
+    from outside it (a link in an email, a bookmark). */
+export function backLink() {
+  const fromHere = (() => {
+    try {
+      return document.referrer !== '' && new URL(document.referrer).origin === location.origin && history.length > 1;
+    } catch {
+      return false;
+    }
+  })();
+  return h('a', { class: 'back', href: `${base}directorio/`, onclick: (e: Event) => {
+    if (!fromHere) return;
+    e.preventDefault();
+    history.back();
+  } }, say('dir.back'));
+}
+
+/** The two halves of "Administrar": the sororas a board runs, and the Archivo. A board sees
+    both; the Encargada del Archivo, only the Archivo. */
+export function adminTabs(me: Me, current: 'sisters' | 'archive') {
+  const tab = (key: string, path: string, here: boolean) =>
+    h('a', { class: 'chip', href: `${base}${path}`, 'aria-current': here ? 'page' : undefined }, say(key));
+  return h('nav', { class: 'tabs', 'aria-label': say('dir.admin.title') },
+    isBoard(me) && tab('dir.admin.tab.sisters', 'directorio/administrar/', current === 'sisters'),
+    tab('dir.admin.tab.archive', 'directorio/administrar/archivo/', current === 'archive'),
+  );
+}
+
+/** Emails a sorora the way in: an invitation if she has never signed in, otherwise a sign-in
+    link. The `invitar` function checks the caller may invite her before it sends anything. */
+export async function invite(member: string) {
+  const { data, error } = await db.functions.invoke('invitar', {
+    body: { member, redirectTo: `${location.origin}${base}directorio/` },
+  });
+  if (error || !data?.sent) return toast(say('dir.admin.sendfail'));
+  toast(say(data.sent === 'invite' ? 'dir.admin.invited' : 'dir.admin.linksent', { email: data.email }));
 }
 
 export async function signOut() {
@@ -180,10 +276,10 @@ export function showPhone(p: string) {
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p;
 }
 
-/** A service_history or award's year, or year span: '2018–2019', or '2018–presente' while it's
-    still going (ended is null). */
+/** A service_history entry's years: '2018–2019', '2018–presente' while it's still going (ended
+    is null), or just '2018' when it started and ended the same year. */
 export function yearRange(started: number, ended: number | null) {
-  return `${started}–${ended ?? say('dir.year.present')}`;
+  return ended === started ? String(started) : `${started}–${ended ?? say('dir.year.present')}`;
 }
 
 export function showDate(iso: string) {

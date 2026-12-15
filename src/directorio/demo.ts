@@ -1,4 +1,4 @@
-/* DEMO ONLY. The three made-up sisters the demo signs in as, so the Client can see each level
+/* DEMO ONLY. The four made-up sisters the demo signs in as, so the Client can see each level
    of access on the call without waiting for an email. Their password is public on purpose:
    everything they can reach is invented. Delete this file, the demo buttons and the demo
    sign-ins before real sisters are added. */
@@ -33,8 +33,18 @@ export const DEMO_USERS = [
     first: 'Marisol',
     last: 'Vélez Santiago',
     group: 'zona-alpha',
-    status: 'alumna',
+    status: 'activa',
     position: 'Presidenta, Directiva General',
     board: null,
+  },
+  {
+    role: 'archivo',
+    email: 'demo-archivo@example.com',
+    first: 'Gabriela',
+    last: 'Soto Laboy',
+    group: 'zona-alpha',
+    status: 'activa',
+    position: 'Encargada del Archivo Histórico',
+    archive: true,
   },
 ] as const;
